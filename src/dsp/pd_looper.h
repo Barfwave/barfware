@@ -8,7 +8,7 @@
 #include "pd_dsp.h"
 
 #ifndef PD_LOOPER_SECONDS
-#define PD_LOOPER_SECONDS 9    /* 9 s at 44.1 kHz is 205 KB of the pool */
+#define PD_LOOPER_SECONDS 15   /* 15 s at 44.1 kHz is 341 KB: nearly all of the arena (no delay at start-up) */
 #endif
 #define PD_LOOPER_BLOCK 256    /* samples a block: each has its own ADPCM state and peak */
 #define PD_LOOPER_FADE 64      /* samples faded at the loop's ends and when playback starts or stops */
@@ -22,6 +22,9 @@ extern const PendelDSP PD_LOOPER;
 void pd_looper_press(void *state);
 void pd_looper_stop(void *state);
 void pd_looper_clear(void *state);
+/* snap the hits of a stopped or playing loop to a grid of `cells` equal cells: each hit moves pct % of the way to its
+ * nearest line (at most 10 blocks = 58 ms); the audio side does it at the next block start. */
+void pd_looper_quantize(void *state, uint32_t cells, uint32_t pct);
 int pd_looper_state(const void *state);
 uint32_t pd_looper_length(const void *state);   /* samples, 0 while empty or recording the first pass */
 /* for drawing: the peak of each PD_LOOPER_BLOCK samples (|x| >> 6, at most 255), how many samples there are (while

@@ -1,53 +1,56 @@
-# Pendel
+# BARFWARE
 
-[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
+![BARFWARE start-up screen](docs/manual/splash.png)
 
-![Pendel's screens: HOME, the effects, the amp, the tape and MENU, in three palettes](docs/screens.png)
+**BARFWARE is custom firmware that turns the M-VAVE Pocket AMP into a guitar loop station (a looper)**: a 15 second tape loop with count-in and whole-bar takes, a chain of effects, a bass amp, quantize, presets and ten screen visualizers.
 
-## Overview
+It is a fork of [Pendel](https://github.com/hugelton/Pendel) by Leo Kuroshita (Hügelton Instruments). All the hard work of getting custom firmware onto this chip is theirs. BARFWARE changes what the looper and effects do.
 
-Pendel is open-source firmware for the M-VAVE Pocket AMP: an effects unit with a tape loop.
+**New here? Read the [manual](MANUAL.md).** It has pictures and explains every button.
+
+![The home screen](docs/manual/home-annotated.png)
+
+## What it does
 
 ```
 IN → EFX1 → EFX2 → EFX3 → AMP → TAPE
 ```
 
-- **EFX1–3**: drive, fuzz, filter, auto-wah, crush, phaser, flanger, tremolo, wobble, pitch, delay, room, noise, gain
-- **AMP**: clean, crunch or lead, with bass, middle, treble and a cabinet
-- **TAPE**: a 9-second looper on VOL+ (record, overdub) and VOL- (stop, hold to clear); it also sets the tempo
-- **METRONOME** (MENU): a click at the tempo, 1–8 beats to the bar, an accent on the first, its own level
-- **TUNER** (push on HOME's IN, or MENU): the note, the octave and the cents, E1 to E6 and beyond; the sound goes on through it
+- **Looper:** a **15 second** tape. VOL+ counts in, records, closes the take, overdubs and plays. VOL- stops; hold it to clear. Takes can be free or whole bars (1, 2, 4 or 8).
+- **Tempo and click:** set the tempo and beats per bar, with a metronome click and accent. **AUTO TEMPO** (off by default) lets a take set its own tempo.
+- **Quantize:** GRID (1/4, 1/8, 1/16), STRENGTH and SNAP pull your notes onto the beat after you record.
+- **Effects (3 slots):** drive, fuzz, compressor, chorus / ensemble, auto-wah, bit crusher, phaser, tremolo, noise and gain. Chorus and phaser can **sync** to the tempo and have a **grit** control.
+- **Amp:** a **BASS** model plus the original amp models, with input gain, gate and low cut.
+- **Presets:** your settings are saved, and there are **5 preset slots**. Tap VOL+ and VOL- together to save, hold both for 3 seconds for the presets page, hold VOL- for 1 second on that page to delete a slot.
+- **10 visualizers:** press the < and > keys together. The BARFWARE logo sits faintly behind each one.
+- **Tuner and metronome**, a new start-up screen, and colour themes.
 
-A sibling of [Felucca](https://github.com/hugelton/Felucca) (the M-VAVE FM-1 firmware), on the same chip and the same
-look. Hardware layer: [pendel-bsp](https://github.com/hugelton/pendel-bsp) (MPL-2.0).
+Loop audio is not saved; settings and presets are.
 
-The Pocket AMP firmware is at version 1.1.0. Connect the Pocket AMP to a computer by USB, open the [web
-installer](https://hugelton.github.io/Pendel/) in Chrome or Edge and press Install; no extra hardware is needed.
-Installing is at your own risk: the installer's **Return to the official firmware**, with the official file from
-M-VAVE, takes you back.
+## Install
 
-- Install: [web installer](https://hugelton.github.io/Pendel/), or `tools/pa_install.py` ([BUILDING.md](BUILDING.md))
-- Build: [BUILDING.md](BUILDING.md)
-- Try: the browser simulator in `sim/`
+You need a Pocket AMP, a USB-C cable and a computer. Installing is **at your own risk**. You can always go back to the official firmware.
 
-## Platform Support
+**Easiest: the web installer.** Open the [installer](https://barfwave.github.io/barfware/) in Chrome or Edge, plug the Pocket AMP in directly (no USB hub), and press Install.
 
-| Platform | Status | Notes |
-| --- | --- | --- |
-| M-VAVE Pocket AMP | Released | 1.1.0; firmware and [web installer](https://hugelton.github.io/Pendel/) available. |
-| Browser | In progress | The simulator in `sim/`. |
+**Or with a script:** download `barfware-2.0.0.fwsc` from the [Releases](../../releases) page, then run `python tools/pa_install.py barfware-2.0.0.fwsc` (see [BUILDING.md](BUILDING.md)). Keep the unit plugged in until it says done.
 
-## AI disclaimer
+**Going back:** get the official firmware from M-VAVE and use the installer's *Return to the official firmware*, or flash the official file the same way. Presets are erased when you flash different firmware.
 
-Pendel is developed with the assistance of AI coding agents (code, tests, documentation, maintenance). The design,
-features, sound design and direction are the maintainer's, and no generative AI is used for music, icons or artwork.
-See [On AI-Assisted Development and Responsibility](https://github.com/hugelton/Felucca/discussions/166).
+## Build it yourself
 
-## Credits and licence
+See [BUILDING.md](BUILDING.md). The hardware layer is [pendel-bsp](https://github.com/hugelton/pendel-bsp) (MPL-2.0).
 
-[GPL-3.0-only](LICENSE); pendel-bsp is MPL-2.0; the bundled fonts keep their own licences ([LICENSING.md](LICENSING.md)).
-Thanks: [CREDITS.md](CREDITS.md).
+## Status
 
-M-VAVE and Pocket AMP are trademarks of their respective owners. Pendel is not affiliated with or endorsed by them.
+Tested on one Pocket AMP, by one person. Please [open an issue](../../issues) with what you find, and tell us what the screen showed.
 
-Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+BARFWARE is developed with the help of an AI assistant (Claude, by Anthropic) for code, tests and documentation. The ideas, the sound and the decisions are the maintainer's.
+
+## Licence and credits
+
+[GPL-3.0-only](LICENSE), like Pendel. pendel-bsp is MPL-2.0; the bundled fonts and the JieLi SDK files keep their own licences ([LICENSING.md](LICENSING.md)). Thanks: [CREDITS.md](CREDITS.md).
+
+M-VAVE and Pocket AMP are trademarks of their respective owners. BARFWARE is not affiliated with or endorsed by them.
+
+Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments (Pendel). BARFWARE changes copyright (C) 2026 barfwave.

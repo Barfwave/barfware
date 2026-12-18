@@ -26,7 +26,7 @@
 #ifndef APP_POOL
 #define APP_POOL __attribute__((section(".pool")))
 #endif
-#define ARENA_BYTES (336u * 1024u)
+#define ARENA_BYTES (338u * 1024u)
 
 /* ------------------------------------------------------- parameters --- */
 
@@ -53,11 +53,13 @@ static const char *const WAVES[] = { "SAW", "SQUARE", "TRI", "SINE" };
 static const char *const MODES[] = { "LP", "BP", "HP", "LADDER", "SALLEN" };
 static const uint8_t WAVE_IC[] = { IC_SAW, IC_SQUARE, IC_TRI, IC_SINE };
 static const uint8_t MODE_IC[] = { IC_LP, IC_BP, IC_HP, IC_LP, IC_LP };
-static const char *const AMP_MODELS[PD_AMP_MODELS] = { "OFF", "CLEAN", "CRUNCH", "LEAD" };
+static const char *const AMP_MODELS[PD_AMP_MODELS] = { "OFF", "CLEAN", "CRUNCH", "LEAD", "BASS" };
 static const char *const OFF_ON[] = { "OFF", "ON" };
+static const char *const CHO_MODES[] = { "CHORUS", "ENSEMBLE" };
+static const char *const SYNCS[] = { "OFF", "1 BAR", "2 BEATS", "1 BEAT", "1/2 BEAT" };
 
 enum { K_SYNTH, K_INPUT, K_DRIVE, K_DELAY, K_FILTER, K_GAIN,
-       K_FUZZ, K_WAH, K_CRUSH, K_FLANGER, K_PHASER, K_TREMOLO, K_WOBBLE, K_NOISE, K_PITCH, K_ROOM, K_AMP, K_COUNT };
+       K_FUZZ, K_WAH, K_CRUSH, K_FLANGER, K_PHASER, K_TREMOLO, K_WOBBLE, K_NOISE, K_PITCH, K_ROOM, K_OCTAVE, K_COMP, K_STUTTER, K_CHORUS, K_AMP, K_COUNT };
 static const kind_t KINDS[K_COUNT] = {
     { "SYNTH", IC_SYNTH, &PD_SYNTH, UI_G_SYNTH, PD_SYN_PARAMS,
       { { "WAVE", 0, F_CHOICE, 4, WAVES, IC_SAW, WAVE_IC }, { "TUNE", 16384, F_SEMI, 0, 0, IC_TUNE, 0 },
@@ -87,7 +89,8 @@ static const kind_t KINDS[K_COUNT] = {
     { "FLANGER", IC_FLANGER, &PD_FX_FLANGER, UI_G_SCOPE, PD_FLG_PARAMS,
       { { "RATE", 9000, F_RATE, 0, 0, IC_RATE, 0 }, { "FEEDBACK", 16000, F_PCT, 0, 0, IC_FEEDBACK, 0 } } },
     { "PHASER", IC_PHASER, &PD_FX_PHASER, UI_G_SCOPE, PD_PHS_PARAMS,
-      { { "RATE", 9000, F_RATE, 0, 0, IC_RATE, 0 }, { "DEPTH", 20000, F_PCT, 0, 0, IC_DEPTH, 0 } } },
+      { { "RATE", 9000, F_RATE, 0, 0, IC_RATE, 0 }, { "DEPTH", 20000, F_PCT, 0, 0, IC_DEPTH, 0 },
+        { "SYNC", 0, F_CHOICE, 5, SYNCS, IC_TIME, 0 }, { "GRIT", 0, F_PCT, 0, 0, IC_DRIVE, 0 } } },
     { "TREMOLO", IC_TREMOLO, &PD_FX_TREMOLO, UI_G_SCOPE, PD_TRM_PARAMS,
       { { "RATE", 19000, F_RATE, 0, 0, IC_RATE, 0 }, { "DEPTH", 20000, F_PCT, 0, 0, IC_DEPTH, 0 } } },
     { "WOBBLE", IC_WOBBLE, &PD_FX_WOBBLE, UI_G_SCOPE, PD_WOB_PARAMS,
@@ -98,6 +101,18 @@ static const kind_t KINDS[K_COUNT] = {
       { { "PITCH", 24576, F_PITCH, 0, 0, IC_PITCH, 0 }, { "FEEDBACK", 0, F_PCT, 0, 0, IC_FEEDBACK, 0 } } },
     { "ROOM", IC_ROOM, &PD_FX_ROOM, UI_G_SCOPE, PD_ROOM_PARAMS,
       { { "SIZE", 16384, F_PCT, 0, 0, IC_SIZE, 0 }, { "DECAY", 18000, F_PCT, 0, 0, IC_DECAY, 0 } } },
+    { "OCTAVE", IC_PITCH, &PD_FX_OCTAVE, UI_G_SCOPE, PD_OCT_PARAMS,
+      { { "SUB", 20000, F_PCT, 0, 0, IC_LEVEL, 0 }, { "TONE", 12000, F_PCT, 0, 0, IC_TONE, 0 } } },
+    { "COMP", IC_GAIN, &PD_FX_COMP, UI_G_SCOPE, PD_COMP_PARAMS,
+      { { "SQUASH", 18000, F_PCT, 0, 0, IC_DEPTH, 0 }, { "LEVEL", 22000, F_PCT, 0, 0, IC_LEVEL, 0 } } },
+    { "STUTTER", IC_STEPS, &PD_FX_STUTTER, UI_G_SCOPE, PD_STUT_PARAMS,
+      { { "CHANCE", 14000, F_PCT, 0, 0, IC_PROB, 0 }, { "RATE", 28000, F_PCT, 0, 0, IC_RATE, 0 },
+        { "SIZE", 12000, F_PCT, 0, 0, IC_SIZE, 0 },
+        { "LEVEL", 16384, F_PCT, 0, 0, IC_LEVEL, 0 } } },
+    { "CHORUS", IC_RATE, &PD_FX_CHORUS, UI_G_SCOPE, PD_CHO_PARAMS,
+      { { "MODE", 0, F_CHOICE, 2, CHO_MODES, IC_STEPS, 0 }, { "RATE", 9000, F_PCT, 0, 0, IC_RATE, 0 },
+        { "DEPTH", 14000, F_PCT, 0, 0, IC_DEPTH, 0 },
+        { "SYNC", 0, F_CHOICE, 5, SYNCS, IC_TIME, 0 }, { "GRIT", 0, F_PCT, 0, 0, IC_DRIVE, 0 } } },
     /* the AMP card's, after EFX3 (pd_effects.c): MODEL OFF passes the sound */
     { "AMP", IC_AMP, &PD_FX_AMP, UI_G_SCOPE, PD_AMP_PARAMS,
       { { "MODEL", PD_AMP_CLEAN, F_CHOICE, PD_AMP_MODELS, AMP_MODELS, IC_AMP, 0 },
@@ -124,7 +139,8 @@ static unit_t spare[PD_RACK_SLOTS * 2];   /* effects no slot holds, kept for reu
 static unsigned nspare;
 static ui_model_t mdl;
 
-enum { P_HOME, P_SOURCE, P_FXEDIT, P_MENU, P_METRO, P_TUNER, P_COUNT };
+enum { P_HOME, P_SOURCE, P_FXEDIT, P_MENU, P_METRO, P_TUNER, P_PRESET, P_COUNT };
+#define NPRESET 5u
 
 /* the three EFX slots: the rack's slots 0..2, always there; an OFF slot is bypassed (its last effect kept) */
 #define NSLOT 3u
@@ -132,8 +148,8 @@ enum { P_HOME, P_SOURCE, P_FXEDIT, P_MENU, P_METRO, P_TUNER, P_COUNT };
 static uint8_t slot_kind[NSLOT];          /* SK_OFF or K_* */
 static const char *const SLOT_NAMES[NSLOT] = { "EFX1", "EFX2", "EFX3" };
 #define AMP_SLOT 3u                       /* the rack's slot 3 (fx_u[3]): the AMP card, always there */
-#define TAPE_FOCUS 4u                     /* HOME: EFX1..3, AMP, then the TAPE band */
-#define SCOPE_FOCUS 5u                    /* and the scope: the input's gain (the push: the TUNER) */
+#define TAPE_FOCUS 6u                     /* HOME: EFX1..3, AMP, then the TAPE band */
+#define SCOPE_FOCUS 4u                    /* and the scope: the input's gain (the push: the TUNER) */
 #define amp_model() ((unsigned)fx_u[AMP_SLOT].v[PD_AMP_MODEL])
 /* an EFX slot's page: TYPE, MIX, then the effect's values; the AMP's: its values alone */
 #define EDIT_FIRST() (ui.edit == AMP_SLOT ? 0u : 2u)
@@ -158,6 +174,10 @@ static volatile uint32_t clock_s;           /* samples since start */
 
 /* the metronome (MENU > METRONOME): its clock is the header's beat; the audio follows the tempo or a loop */
 static pd_metro metro;
+#define AMP_FOCUS 3u                        /* HOME: the scope's right half, the AMP (its card moved into the IN box) */
+#define REC_CARD 5u                         /* HOME's third card (was EFX3): the recording's settings (METRONOME page) */
+static const uint8_t TAKE_BARS[5] = { 0, 1, 2, 4, 8 };   /* METRONOME > TAKE: FREE, or this many bars */
+static uint8_t take_i;                      /* the index into TAKE_BARS (0 = FREE: the take ends when you say, on a bar line) */
 static uint32_t metro_bpm10;                /* the tempo the clock was last set to (audio side) */
 static uint8_t metro_following;             /* the clock follows the loop (audio side) */
 
@@ -191,9 +211,12 @@ static void unit_set(unit_t *u, unsigned i, int32_t v)
 
 static int unit_make(unit_t *u, unsigned kind)
 {
+    size_t used0 = arena.used;
     u->kind = (uint8_t)kind;
-    if (pd_node_make(&u->node, &arena, KINDS[kind].dsp, PD_FS))
+    if (pd_node_make(&u->node, &arena, KINDS[kind].dsp, PD_FS)) {
+        arena.used = used0;                              /* a failed try keeps nothing */
         return -1;
+    }
     for (unsigned i = 0; i < KINDS[kind].np; i++)
         unit_set(u, i, KINDS[kind].p[i].def);
     return 0;
@@ -216,8 +239,8 @@ static int fx_add(unsigned kind)
 
 /* a slot's TYPE: OFF bypasses it; an effect comes from the spares or is made (its memory stays in the arena) */
 static const uint8_t SLOT_TYPES[] = {                     /* in a pedalboard's order */
-    SK_OFF, K_DRIVE, K_FUZZ, K_FILTER, K_WAH, K_CRUSH, K_PHASER, K_FLANGER, K_TREMOLO, K_WOBBLE, K_PITCH,
-    K_DELAY, K_ROOM, K_NOISE, K_GAIN,
+    SK_OFF, K_DRIVE, K_FUZZ, K_COMP, K_CHORUS, K_WAH, K_CRUSH, K_PHASER, K_TREMOLO, K_NOISE, K_GAIN,
+    K_PITCH, K_DELAY, K_ROOM,   /* (these three need more memory than is left: skipped) */
 };
 #define NTYPES (sizeof SLOT_TYPES)
 
@@ -379,10 +402,23 @@ static void format(char *d, const param_t *p, int32_t v)
 static unit_t *src_unit(void) { return eng.source == PD_SRC_INPUT ? &input_u : &synth_u; }
 
 /* MENU (HOME held): the settings, a list like Felucca's: the knob sets the selected row's value, live */
-enum { MR_IN_GAIN, MR_IN_GATE, MR_IN_LOWCUT, MR_COLOR, MR_MASTER, MR_TAPE, MR_TEMPO, MR_METRO, MR_TUNER, MR_VERSION, MR_CPU,
+enum { MR_IN_GAIN, MR_IN_GATE, MR_IN_LOWCUT, MR_COLOR, MR_MASTER, MR_TAPE, MR_TEMPO, MR_METRO, MR_TUNER, MR_PRESETS, MR_VERSION, MR_CPU,
        MENU_ROWS };
 /* METRONOME: the click, the tempo, the beats in a bar, the accent on the first, the click's level */
-enum { MT_CLICK, MT_TEMPO, MT_BEATS, MT_ACCENT, MT_LEVEL, METRO_ROWS };
+enum { MT_TAKE, MT_TEMPO, MT_BEATS, MT_CLICK, MT_ACCENT, MT_LEVEL, MT_GRID, MT_STRENGTH, MT_SNAP, MT_AUTO, METRO_ROWS };
+static uint8_t auto_tempo;                       /* RECORD > AUTO TEMPO: a take may set the tempo (off at the start) */
+static uint8_t q_grid = 1, q_str = 100, q_state;   /* quantize: GRID 1/4 1/8 1/16, STRENGTH %, SNAP: 0 push, 1 done, 2 no loop */
+static void quant_go(void)
+{
+    static const uint8_t SUB[3] = { 1, 2, 4 };
+    int st = pd_looper_state(eng.looper.state);
+    if (ui.loop_len && ui.loop_beats && (st == PD_LOOP_PLAY || st == PD_LOOP_STOP)) {
+        pd_looper_quantize(eng.looper.state, ui.loop_beats * SUB[q_grid], q_str);
+        q_state = 1;
+    } else {
+        q_state = 2;
+    }
+}
 #define METRO_LEVEL_DEF 16384
 #define MENU_HOLD_MS 700u
 #define TEMPO_MIN 400u                             /* MENU > TEMPO, in 1/10 BPM: 40 .. 240, 1 BPM a step */
@@ -398,6 +434,7 @@ static unsigned page_rows(void)
         return slot_kind[ui.edit] == SK_OFF ? 1u : 2u + KINDS[slot_kind[ui.edit]].np;   /* TYPE, MIX, params */
     case P_MENU: return MENU_ROWS;
     case P_METRO: return METRO_ROWS;
+    case P_PRESET: return NPRESET;
     default: return 0;
     }
 }
@@ -433,6 +470,10 @@ static void adjust(int dir, int big)
     unsigned pi = 0;
     switch (ui.page) {
     case P_HOME:                                         /* the focused card: its effect's first value, the AMP's gain, the TAPE level */
+        if (ui.home_focus == REC_CARD) {                 /* REC: the take length */
+            take_i = (uint8_t)pd_clamp((int)take_i + dir, 0, 4);
+            return;
+        }
         if (ui.home_focus < NSLOT) {
             if (slot_kind[ui.home_focus] == SK_OFF)
                 return;
@@ -440,7 +481,7 @@ static void adjust(int dir, int big)
             pi = 0;
             break;
         }
-        if (ui.home_focus == AMP_SLOT) {
+        if (ui.home_focus == AMP_FOCUS) {
             if (amp_model() == PD_AMP_OFF)
                 return;
             u = &fx_u[AMP_SLOT];
@@ -485,6 +526,17 @@ static void adjust(int dir, int big)
             metro.accent = dir > 0;
         else if (r == MT_LEVEL)
             metro.level = pd_clamp(metro.level + dir * step, 0, 32767);
+        else if (r == MT_AUTO)
+            auto_tempo = dir > 0;
+        else if (r == MT_TAKE)
+            take_i = (uint8_t)pd_clamp((int)take_i + dir, 0, 4);
+        else if (r == MT_GRID) {
+            q_grid = (uint8_t)pd_clamp((int)q_grid + dir, 0, 2);
+            q_state = 0;
+        } else if (r == MT_STRENGTH) {
+            q_str = (uint8_t)pd_clamp((int)q_str + dir * 5, 0, 100);
+            q_state = 0;
+        }
         return;
     case P_SOURCE:
         if (SRC_ROW && !r) {
@@ -502,9 +554,9 @@ static void adjust(int dir, int big)
             break;
         }
         if (r == 0) {                                    /* TYPE: in SLOT_TYPES' order (no wrap) */
-            int t = (int)type_index(ui.edit) + (dir > 0 ? 1 : -1);
-            if (t >= 0 && t < (int)NTYPES)
-                slot_set(ui.edit, SLOT_TYPES[t]);
+            int sd = dir > 0 ? 1 : -1, t = (int)type_index(ui.edit) + sd;
+            while (t >= 0 && t < (int)NTYPES && slot_set(ui.edit, SLOT_TYPES[t]))   /* skip what no longer fits */
+                t += sd;
         } else if (slot_kind[ui.edit] == SK_OFF) {
             return;
         } else if (r == 1) {
@@ -532,7 +584,7 @@ static void reset_value(void)
         unit_set(&fx_u[ui.home_focus], 0, KINDS[slot_kind[ui.home_focus]].p[0].def);
     } else if (ui.page == P_HOME && ui.home_focus == SCOPE_FOCUS) {
         unit_set(&input_u, PD_IN_GAIN, KINDS[K_INPUT].p[PD_IN_GAIN].def);
-    } else if (ui.page == P_HOME && ui.home_focus == AMP_SLOT && amp_model() != PD_AMP_OFF) {
+    } else if (ui.page == P_HOME && ui.home_focus == AMP_FOCUS && amp_model() != PD_AMP_OFF) {
         unit_set(&fx_u[AMP_SLOT], PD_AMP_GAIN, KINDS[K_AMP].p[PD_AMP_GAIN].def);
     } else if (ui.page == P_FXEDIT && ui.edit == AMP_SLOT) {
         if (r != PD_AMP_MODEL)                           /* (L+R on MODEL does not switch the amp off) */
@@ -572,6 +624,11 @@ static void tuner_open(int on)
     }
 }
 
+static uint8_t pre_req, pre_slot, save_res, save_slot;
+static uint8_t combo;
+static uint32_t combo_t0;
+static uint32_t save_until, frame_ms, pre_mask;
+
 static void go(unsigned page)
 {
     tuner_open(page == P_TUNER);
@@ -587,8 +644,10 @@ static void select_tap(void)
     switch (ui.page) {
     case P_HOME:                                         /* a card's page: its slot or the AMP; the scope: the TUNER (the
                                                           * TAPE band takes the push itself: app_keys) */
-        if (ui.home_focus <= AMP_SLOT) {
-            ui.edit = ui.home_focus;
+        if (ui.home_focus == REC_CARD) {
+            go(P_METRO);
+        } else if (ui.home_focus < NSLOT || ui.home_focus == AMP_FOCUS) {
+            ui.edit = ui.home_focus == AMP_FOCUS ? AMP_SLOT : ui.home_focus;
             ui.row[P_FXEDIT] = ui.edit_row[ui.edit];
             go(P_FXEDIT);
         } else if (ui.home_focus == SCOPE_FOCUS) {
@@ -604,6 +663,17 @@ static void select_tap(void)
         else if (r == MR_TUNER) {
             tuner_back = P_MENU;
             go(P_TUNER);
+        } else if (r == MR_PRESETS)
+            go(P_PRESET);
+        break;
+    case P_PRESET:                                       /* the push loads the slot (a hold deletes it) */
+        if (pre_mask & (1u << r)) {
+            pre_req = 3;
+            pre_slot = (uint8_t)r;
+        } else {
+            save_res = 5;
+            save_slot = (uint8_t)r;
+            save_until = frame_ms + 1800u;
         }
         break;
     case P_METRO:                                        /* the push flips a switch */
@@ -611,6 +681,10 @@ static void select_tap(void)
             metro_click(!metro.on);
         else if (r == MT_ACCENT)
             metro.accent = !metro.accent;
+        else if (r == MT_SNAP)
+            quant_go();
+        else if (r == MT_AUTO)
+            auto_tempo = !auto_tempo;
         break;
     case P_TUNER:                                        /* the push closes it, back where it was opened */
         if (tuner_back == P_MENU)
@@ -626,11 +700,14 @@ static void select_tap(void)
     }
 }
 
+static uint8_t viz_mode = 2;                             /* which visualizer (the arrows step them) */
+static uint8_t viz_on;                                   /* the visualizer (the two side buttons together) */
+
 static void move_focus(int dir)
 {
     if (ui.page == P_HOME) {
         int f = (int)ui.home_focus + dir;
-        ui.home_focus = (uint8_t)(f < 0 ? 0 : f > (int)SCOPE_FOCUS ? (int)SCOPE_FOCUS : f);
+        ui.home_focus = (uint8_t)(f < 0 ? 0 : f > (int)TAPE_FOCUS ? (int)TAPE_FOCUS : f);
         return;
     }
     unsigned n = page_rows();
@@ -639,6 +716,66 @@ static void move_focus(int dir)
         ui.row[ui.page] = (uint8_t)(r < 0 ? 0 : r >= (int)n ? (int)n - 1 : r);
     if (ui.page == P_FXEDIT)
         ui.edit_row[ui.edit] = ui.row[P_FXEDIT];
+}
+
+/* count-in: on an empty tape, the tape key first counts one bar in (the click sounds, even if it is off), then the
+ * take starts on the next downbeat with the click still going; when the take is closed (or stopped) the click goes back
+ * to what it was. The count is the metronome's own tick count, checked in metro_block (audio side). */
+static uint8_t cin_phase;                   /* 0 none, 1 counting in, 2 recording with the click */
+static uint8_t cin_was_on;                  /* the click's switch before the count-in */
+static uint32_t cin_t0;                     /* the metronome's ticks when the count-in started */
+
+static void cin_cancel(void)
+{
+    if (cin_phase) {
+        metro.on = cin_was_on;
+        cin_phase = 0;
+    }
+}
+
+static uint32_t cin_target;              /* a take closing: the length (samples) it is waiting for, 0 none */
+
+static void loop_press(void)
+{
+    int st = pd_looper_state(eng.looper.state);
+    if (st == PD_LOOP_RECORD) {                              /* closing a take: on the next bar line */
+        uint32_t len, pos, cap, bar_q8 = metro.spb_q8 * metro.beats;
+        if (cin_target && !take_i) {                         /* FREE: pressed again while waiting: close now */
+            cin_target = 0;
+            pd_looper_press(eng.looper.state);
+            return;
+        }
+        pd_looper_peek(eng.looper.state, &len, &pos, &cap);
+        if (bar_q8 >= 256u) {
+            uint32_t k = (len * 256u + bar_q8 - 1u) / bar_q8, t;
+            if (!k)
+                k = 1;
+            t = (uint32_t)(((uint64_t)k * bar_q8) >> 8);
+            if (t > cap) {                                   /* no room for that bar: the last whole bar that fits */
+                k = (uint32_t)(((uint64_t)cap * 256u) / bar_q8);
+                t = (uint32_t)(((uint64_t)k * bar_q8) >> 8);
+            }
+            if (t > len) {
+                if (cin_target && cin_target < t)
+                    t = cin_target;                  /* (a fixed length: no later than its end) */
+                cin_target = t;
+                return;
+            }
+        }
+    }
+    if (cin_phase == 1) {                                    /* pressed again while counting in: never mind */
+        cin_cancel();
+        return;
+    }
+    if (st == PD_LOOP_EMPTY) {                               /* a fresh take: one bar in first */
+        cin_was_on = metro.on;
+        metro.on = 1;
+        cin_t0 = metro.ticks;
+        pd_metro_restart(&metro);
+        cin_phase = 1;
+        return;
+    }
+    pd_looper_press(eng.looper.state);
 }
 
 /* ------------------------------------------------------------ buttons --- */
@@ -662,6 +799,7 @@ static struct {
     uint8_t stop_acted, stop_held;
 } k;
 
+
 static unsigned bit_index(uint8_t b) { unsigned i = 0; while (!(b & 1u)) { b >>= 1; i++; } return i; }
 
 void app_keys(uint8_t down, uint32_t now)
@@ -669,7 +807,29 @@ void app_keys(uint8_t down, uint32_t now)
     uint8_t pressed = down & (uint8_t)~k.down, released = k.down & (uint8_t)~down;
     unsigned i;
 
+    if ((down & APP_K_LOOP) && (down & APP_K_STOP) && (pressed & (APP_K_LOOP | APP_K_STOP))) {
+        combo_t0 = now;                                      /* both volume buttons: a tap saves into the chosen slot, 3 s opens PRESETS */
+        combo = 1;
+        cin_cancel();
+        k.used |= APP_K_LOOP | APP_K_STOP;
+        k.stop_acted = 1;
+        k.stop_held = 1;
+        pressed &= (uint8_t)~(APP_K_LOOP | APP_K_STOP);
+    }
+    if (combo == 1 && !(down & APP_K_LOOP && down & APP_K_STOP)) {
+        combo = 0;                                           /* let go before 3 s: save */
+        pre_req = 1;
+        pre_slot = ui.row[P_PRESET];
+    } else if (combo == 1 && now - combo_t0 >= 3000u) {
+        combo = 2;                                           /* held 3 s: the presets page */
+        viz_on = 0;
+        ui.menu = 0;
+        go(P_PRESET);
+    } else if (combo == 2 && !(down & (APP_K_LOOP | APP_K_STOP))) {
+        combo = 0;
+    }
     if (pressed & APP_K_HOME) {                              /* HOME: a tap goes home (or closes MENU), a hold opens MENU */
+        viz_on = 0;
         k.home_t0 = now;
         k.home_held = 0;
     }
@@ -687,12 +847,20 @@ void app_keys(uint8_t down, uint32_t now)
         k.stop_t0 = now;
         k.stop_held = 0;
         k.stop_acted = st == PD_LOOP_RECORD || st == PD_LOOP_PLAY || st == PD_LOOP_OVERDUB;
+        cin_cancel();
         if (k.stop_acted)
             pd_looper_stop(eng.looper.state);
     }
     if ((down & APP_K_STOP) && !k.stop_held && now - k.stop_t0 >= LOOP_CLEAR_MS) {
         k.stop_held = 1;                                     /* held 2 s: clear */
         pd_looper_clear(eng.looper.state);
+    }
+    if ((down & APP_K_STOP) && !(down & APP_K_LOOP) && !k.stop_held && ui.page == P_PRESET && now - k.stop_t0 >= 1000u) {
+        k.stop_held = 1;                                     /* VOL- held 1 s on the presets page: delete that slot */
+        if (pre_mask & (1u << ui.row[P_PRESET])) {
+            pre_req = 2;
+            pre_slot = ui.row[P_PRESET];
+        }
     }
     if ((released & APP_K_STOP) && !k.stop_acted && !k.stop_held
         && pd_looper_state(eng.looper.state) == PD_LOOP_STOP)
@@ -705,6 +873,23 @@ void app_keys(uint8_t down, uint32_t now)
         k.next[i] = now + HOLD_MS;
         k.used &= (uint8_t)~b;
         k.held &= (uint8_t)~b;
+        if ((b == APP_K_UP || b == APP_K_DN) && (down & APP_K_UP) && (down & APP_K_DN) && (b == APP_K_DN || !(pressed & APP_K_DN))) {
+            if (!(pressed & APP_K_UP) || !(pressed & APP_K_DN))      /* one came a scan before the other: undo its step */
+                move_focus(b == APP_K_DN ? 1 : -1);
+            viz_on = !viz_on;                                /* UP + DN: the visualizer */
+            k.used |= APP_K_UP | APP_K_DN;
+            continue;
+        }
+        if (viz_on && (b == APP_K_SEL || b == APP_K_UP || b == APP_K_DN || b == APP_K_L || b == APP_K_R)) {
+            if (b == APP_K_SEL)
+                viz_on = 0;                                  /* the push closes it */
+            else if (b == APP_K_UP)
+                viz_mode = (uint8_t)((viz_mode + 9u) % 10u);
+            else if (b == APP_K_DN)
+                viz_mode = (uint8_t)((viz_mode + 1u) % 10u);
+            k.used |= b;
+            continue;
+        }
         if ((b == APP_K_L || b == APP_K_R) && (down & APP_K_L) && (down & APP_K_R)) {
             reset_value();                                   /* L + R: the default */
             k.used |= APP_K_L | APP_K_R;
@@ -715,7 +900,7 @@ void app_keys(uint8_t down, uint32_t now)
             k.tape_keys |= b;
         if (b == APP_K_LOOP)                                 /* the tape's key, on the press (timing): record, close,
                                                               * overdub, play */
-            pd_looper_press(eng.looper.state);
+            loop_press();
         else if (b == APP_K_UP || b == APP_K_DN)
             move_focus(b == APP_K_UP ? -1 : 1);
         else if (b == APP_K_L || b == APP_K_R)
@@ -725,7 +910,7 @@ void app_keys(uint8_t down, uint32_t now)
             int st = pd_looper_state(eng.looper.state);
             k.loop_acted = st == PD_LOOP_EMPTY || st == PD_LOOP_RECORD;
             if (k.loop_acted)
-                pd_looper_press(eng.looper.state);           /* starting or closing a take: on the beat */
+                loop_press();           /* starting or closing a take: on the beat */
         } else if (b == APP_K_SEL && (k.down & ~b))
             k.used |= b;
     }
@@ -797,6 +982,8 @@ static int focus_is_choice(void)                         /* a list of names (TYP
             u = &fx_u[ui.edit];
             pi = r - 2u;
         }
+    } else if (ui.page == P_HOME && ui.home_focus == REC_CARD) {
+        return 1;
     } else if (ui.page == P_HOME && ui.home_focus < NSLOT && slot_kind[ui.home_focus] != SK_OFF) {
         u = &fx_u[ui.home_focus];
     } else if (ui.page == P_MENU) {
@@ -809,6 +996,8 @@ static int focus_is_choice(void)                         /* a list of names (TYP
 
 void app_knob(int32_t detents, uint32_t now)
 {
+    if (viz_on)
+        return;
     int dir = detents > 0 ? 1 : -1;
     int32_t n = detents < 0 ? -detents : detents;
     while (n--) {
@@ -864,6 +1053,38 @@ static void metro_block(int16_t *out, unsigned n)
         pd_metro_tempo(&metro, metro_bpm10);
     }
     pd_metro_process(&metro, c, n);
+    pd_fx_spb = metro.spb_q8 >> 8;                           /* the effects' SYNC follows the beat */
+    if (cin_target) {                                        /* a take waiting for its bar line */
+        if (st != PD_LOOP_RECORD) {
+            cin_target = 0;
+        } else {
+            uint32_t tl, tp, tc;
+            pd_looper_peek(eng.looper.state, &tl, &tp, &tc);
+            if (tl >= cin_target) {
+                cin_target = 0;
+                pd_looper_press(eng.looper.state);           /* closes: the loop is whole bars */
+            }
+        }
+    }
+    if (cin_phase == 2 && st != PD_LOOP_RECORD) {            /* the take closed or stopped: the click as it was */
+        metro.on = cin_was_on;
+        cin_phase = 0;
+    } else if (cin_phase == 1 && metro.ticks - cin_t0 > metro.beats) {
+        pd_looper_press(eng.looper.state);                   /* the next bar's first beat: the take starts */
+        cin_phase = 2;
+        if (take_i) {                                        /* a fixed length: it ends by itself, the bars that fit */
+            uint32_t tl, tp, tc, bq = metro.spb_q8 * metro.beats, k = TAKE_BARS[take_i], t;
+            pd_looper_peek(eng.looper.state, &tl, &tp, &tc);
+            if (bq >= 256u) {
+                t = (uint32_t)(((uint64_t)k * bq) >> 8);
+                while (t > tc && k > 1u) {
+                    k--;
+                    t = (uint32_t)(((uint64_t)k * bq) >> 8);
+                }
+                cin_target = t;
+            }
+        }
+    }
     if (metro.on)
         for (unsigned i = 0; i < n; i++)
             out[2 * i] = out[2 * i + 1] = (int16_t)pd_sat16(out[2 * i] + c[i]);
@@ -939,6 +1160,13 @@ static void fill_loop(void)
     span = st == PD_LOOP_RECORD ? cap : len;                 /* recording: the ring is the room, filling up */
     mdl.loop_pos = (uint16_t)frac16(pos, span);
     mdl.wave_n = st == PD_LOOP_EMPTY || !span ? 0 : (uint16_t)(len * UI_WAVE / span);
+    {                                                        /* the grid: a beat's width in bins (the loop's own beats, else the tempo's) */
+        uint32_t gspan = st == PD_LOOP_EMPTY || st == PD_LOOP_RECORD ? cap : len;
+        uint32_t spb = (st != PD_LOOP_EMPTY && st != PD_LOOP_RECORD && ui.loop_len && ui.loop_beats) ? ui.loop_len / ui.loop_beats
+                                                                                                    : metro.spb_q8 >> 8;
+        mdl.grid_q8 = gspan && spb >= 1024u && spb < 100000u ? (uint32_t)((uint32_t)UI_WAVE * 256u * (spb >> 2) / (gspan >> 2)) : 0;
+        mdl.grid_bar = metro.beats;
+    }
     for (b = 0; b < mdl.wave_n; b++) {                       /* the blocks' peaks under each bin */
         uint32_t a = b * span / UI_WAVE / PD_LOOPER_BLOCK, j, m = 0;
         uint32_t e = ((b + 1u) * span / UI_WAVE + PD_LOOPER_BLOCK - 1u) / PD_LOOPER_BLOCK;
@@ -959,12 +1187,21 @@ static void fill_tempo(void)
     int st = pd_looper_state(eng.looper.state);
     pd_looper_peek(eng.looper.state, &len, &pos, &cap);
     if (st != PD_LOOP_EMPTY && st != PD_LOOP_RECORD && len && len != ui.loop_len) {
-        uint32_t n = 1;
-        while (n < 64u && n * 600u * PD_FS / len < 700u)
-            n <<= 1;
+        /* the tempo stays what you set, and the loop is fitted to the nearest whole number of beats; with AUTO TEMPO on, a
+         * take that does not fit the set tempo within 2 percent gives its own (the old way) */
+        uint32_t n = (len * ui.bpm10 + 300u * PD_FS) / (600u * PD_FS);
+        uint32_t beat10 = n * 600u * PD_FS, have10 = len * ui.bpm10;
+        uint32_t diff = beat10 > have10 ? beat10 - have10 : have10 - beat10;
         ui.loop_len = len;
-        ui.loop_beats = n;
-        ui.bpm10 = n * 600u * PD_FS / len;
+        if (auto_tempo && !(n >= 1u && n <= 128u && diff <= beat10 / 50u)) {
+            n = 1;
+            while (n < 64u && n * 600u * PD_FS / len < 700u)
+                n <<= 1;
+            ui.loop_beats = n;
+            ui.bpm10 = n * 600u * PD_FS / len;
+        } else {
+            ui.loop_beats = n < 1u ? 1u : n > 128u ? 128u : n;
+        }
     }
     if (st == PD_LOOP_EMPTY)
         ui.loop_len = 0;
@@ -1074,7 +1311,16 @@ static void fill_page(void)
     mdl.title = 0;
     mdl.title_icon = 0;
     no_hints();
-    mdl.head_slot = ui.page == P_HOME ? (uint8_t)(ui.home_focus + 1u) : ui.page == P_FXEDIT ? (uint8_t)(ui.edit + 1u)
+    if (viz_on) {                                            /* the visualizer: the beat's pulse, hardest on the bar's first */
+        /* every two beats the picture swaps, with a quick fade (the first quarter of the beat) */
+        uint32_t sw = (mdl.beat >> 1) & 1u, t = (mdl.beat & 1u) ? 255u : (mdl.beat_frac * 4u > 255u ? 255u : mdl.beat_frac * 4u);
+        uint32_t from = sw ? 0u : 7u, to = sw ? 7u : 0u, st = from < to ? from + (to - from) * t / 255u : from - (from - to) * t / 255u;
+        mdl.page = UI_PAGE_VIZ;
+        mdl.viz_mode = viz_mode;
+        mdl.viz_step = (uint8_t)(st > 7u ? 7u : st);
+        return;
+    }
+    mdl.head_slot = ui.page == P_HOME ? (uint8_t)(ui.home_focus < 7u ? "\1\2\3\4\6\7\5"[ui.home_focus] : 0) : ui.page == P_FXEDIT ? (uint8_t)(ui.edit + 1u)
                   : 0u;                                                   /* 1..3 EFX, 4 AMP, 5 TAPE, 6 IN */
     switch (ui.page) {
     case P_HOME: {
@@ -1098,13 +1344,21 @@ static void fill_page(void)
                 mdl.card_bar[r] = KINDS[kd].p[0].choices ? -1 : fx_u[r].v[0];
             }
         }
+        mdl.rec_label = "REC";                           /* the recording's half of the scope box: the take length */
+        if (take_i)
+            put_s(put_u(mdl.rec_value, TAKE_BARS[take_i]), TAKE_BARS[take_i] == 1u ? " BAR" : " BARS");
+        else
+            put_s(mdl.rec_value, "FREE");
+        put_s(put_s(put_u(mdl.rec_value2, metro.beats), " BEATS  "), q_grid == 0 ? "1/4" : q_grid == 1 ? "1/8" : "1/16");
+        mdl.rec_dim = 0;
+        mdl.rec_bar = -1;
         {                                                /* the scope's: the input's gain */
             ui_row_t t;
             row_param(&t, &input_u, PD_IN_GAIN);
             put_s(mdl.in_value, t.value);
             mdl.in_bar = input_u.v[PD_IN_GAIN];
         }
-        mdl.card_icon[AMP_SLOT] = IC_AMP + 1u;           /* AMP: the model, its gain (OFF: dim) */
+        mdl.card_icon[AMP_SLOT] = IC_AMP + 1u;           /* AMP, the fourth card: the model, its gain (OFF: dim) */
         if (amp_model() == PD_AMP_OFF) {
             mdl.card_label[AMP_SLOT] = "AMP";
             put_s(mdl.card_value[AMP_SLOT], "OFF");
@@ -1132,9 +1386,9 @@ static void fill_page(void)
     }
     case P_MENU: {
         static const char *const NAMES[MENU_ROWS] = { "INPUT GAIN", "GATE", "LOW CUT", "COLOR", "MASTER", "TAPE LEVEL",
-                                                      "TEMPO", "METRONOME", "TUNER", "VERSION", "CPU" };
+                                                      "TEMPO", "METRONOME", "TUNER", "PRESETS", "VERSION", "CPU" };
         static const uint8_t ICONS[MENU_ROWS] = { IC_AMP, IC_GATE, IC_LOWCUT, IC_COLOR, IC_SPEAKER, IC_LOOP, IC_TIME,
-                                                  IC_METRO, IC_TUNE, IC_INFO, IC_INFO };
+                                                  IC_METRO, IC_TUNE, IC_LOOP, IC_INFO, IC_INFO };
         mdl.title = "MENU";
         mdl.title_icon = IC_MENU + 1u;
         for (r = 0; r < MENU_ROWS; r++)
@@ -1153,22 +1407,35 @@ static void fill_page(void)
         put_s(mdl.rows[MR_METRO].value, OFF_ON[metro.on]);
         mdl.rows[MR_METRO].kind = UI_ROW_SWITCH;
         put_s(mdl.rows[MR_TUNER].value, "OPEN");
+        put_s(mdl.rows[MR_PRESETS].value, "OPEN");
         put_s(mdl.rows[MR_VERSION].value, PENDEL_VERSION);
         put_s(put_u(mdl.rows[MR_CPU].value, mdl.cpu_pct), "%");
         n = MENU_ROWS;
-        if (ui.row[P_MENU] == MR_METRO || ui.row[P_MENU] == MR_TUNER)
+        if (ui.row[P_MENU] == MR_METRO || ui.row[P_MENU] == MR_TUNER || ui.row[P_MENU] == MR_PRESETS)
             hints(UI_KEY_HOME, "CLOSE", UI_KEY_UPDN, "ROW", UI_KEY_SEL, "OPEN");
         else
             hints(UI_KEY_HOME, "CLOSE", UI_KEY_UPDN, "ROW", UI_KEY_LR, "VALUE");
         break;
     }
+    case P_PRESET: {                                     /* five slots: SAVED or EMPTY */
+        static const char *const PN[NPRESET] = { "SLOT 1", "SLOT 2", "SLOT 3", "SLOT 4", "SLOT 5" };
+        mdl.title = "PRESETS";
+        mdl.title_icon = IC_LOOP + 1u;
+        for (r = 0; r < NPRESET; r++) {
+            row(&mdl.rows[r], PN[r], IC_LOOP + 1u, -1, 0);
+            put_s(mdl.rows[r].value, (pre_mask >> r) & 1u ? "SAVED" : "EMPTY");
+        }
+        n = NPRESET;
+        hints(UI_KEY_HOME, "BACK", UI_KEY_SEL, "LOAD/DEL", UI_KEY_UPDN, "SLOT");
+        break;
+    }
     case P_METRO: {                                      /* the bar's beats on top, then the click's rows */
-        static const char *const NAMES[METRO_ROWS] = { "CLICK", "TEMPO", "BEATS", "ACCENT", "LEVEL" };
-        static const uint8_t ICONS[METRO_ROWS] = { IC_METRO, IC_TIME, IC_BEAT, IC_LEVEL, IC_SPEAKER };
-        mdl.title = "METRONOME";
-        mdl.title_icon = IC_METRO + 1u;
+        static const char *const NAMES[METRO_ROWS] = { "TAKE", "TEMPO", "BEATS", "CLICK", "ACCENT", "LEVEL", "GRID", "STRENGTH", "SNAP", "AUTO TEMPO" };
+        static const uint8_t ICONS[METRO_ROWS] = { IC_LOOP, IC_TIME, IC_BEAT, IC_METRO, IC_LEVEL, IC_SPEAKER, IC_STEPS, IC_DEPTH, IC_REC, IC_TIME };
+        mdl.title = "RECORD";
+        mdl.title_icon = IC_LOOP + 1u;
         for (r = 0; r < METRO_ROWS; r++)
-            row(&mdl.rows[r], NAMES[r], (uint8_t)(ICONS[r] + 1u), r == MT_LEVEL ? metro.level : -1, 0);
+            row(&mdl.rows[r], NAMES[r], (uint8_t)(ICONS[r] + 1u), r == MT_LEVEL ? metro.level : r == MT_STRENGTH ? (int32_t)q_str * 327 : -1, 0);
         put_s(mdl.rows[MT_CLICK].value, OFF_ON[metro.on]);
         mdl.rows[MT_CLICK].kind = UI_ROW_SWITCH;
         put_s(put_u(mdl.rows[MT_TEMPO].value, (ui.bpm10 + 5u) / 10u), ui.loop_len ? " LOOP" : " BPM");
@@ -1176,6 +1443,15 @@ static void fill_page(void)
         put_s(mdl.rows[MT_ACCENT].value, OFF_ON[metro.accent]);
         mdl.rows[MT_ACCENT].kind = UI_ROW_SWITCH;
         put_s(put_u(mdl.rows[MT_LEVEL].value, pct(metro.level)), "%");
+        put_s(mdl.rows[MT_GRID].value, q_grid == 0 ? "1/4" : q_grid == 1 ? "1/8" : "1/16");
+        put_s(put_u(mdl.rows[MT_STRENGTH].value, q_str), "%");
+        put_s(mdl.rows[MT_SNAP].value, q_state == 1 ? "DONE" : q_state == 2 ? "NO LOOP" : "PUSH");
+        put_s(mdl.rows[MT_AUTO].value, OFF_ON[auto_tempo]);
+        mdl.rows[MT_AUTO].kind = UI_ROW_SWITCH;
+        if (take_i)
+            put_s(put_u(mdl.rows[MT_TAKE].value, TAKE_BARS[take_i]), TAKE_BARS[take_i] == 1u ? " BAR" : " BARS");
+        else
+            put_s(mdl.rows[MT_TAKE].value, "FREE");
         n = METRO_ROWS;
         mdl.graph = UI_G_METRO;
         mdl.g[0] = metro.beats;
@@ -1276,6 +1552,9 @@ static void fill_hold(uint32_t now)
 
 void app_frame(uint32_t now)
 {
+    frame_ms = now;
+    mdl.save_msg = (int32_t)(save_until - now) > 0 ? save_res : 0;
+    mdl.save_slot = (uint8_t)(save_slot + 1u);
     fill_hold(now);
     mdl.source = eng.source == PD_SRC_INPUT ? UI_SRC_INPUT : UI_SRC_INSTRUMENT;
     fill_loop();
@@ -1307,6 +1586,128 @@ static void zero(void *p, unsigned n)
         *b++ = 0;
 }
 
+
+/* ---- saved settings (one 256-byte record): the EFX slots, the amp, the input, the tape level, the tempo, takes ---- */
+#define ST_MAGIC 0xB4u
+#define ST_VER 1u
+static uint8_t *st_w;
+static const uint8_t *st_r;
+static void st_b(uint8_t v) { *st_w++ = v; }
+static void st_i(int32_t v) { st_b((uint8_t)v); st_b((uint8_t)(v >> 8)); st_b((uint8_t)(v >> 16)); st_b((uint8_t)(v >> 24)); }
+static uint8_t st_gb(void) { return *st_r++; }
+static int32_t st_gi(void)
+{
+    uint32_t v = st_gb();
+    v |= (uint32_t)st_gb() << 8;
+    v |= (uint32_t)st_gb() << 16;
+    v |= (uint32_t)st_gb() << 24;
+    return (int32_t)v;
+}
+
+int app_preset_req(unsigned *slot)
+{
+    int r = pre_req;
+    pre_req = 0;
+    *slot = pre_slot;
+    return r;
+}
+
+void app_preset_done(int kind, unsigned slot, int rc)
+{
+    save_res = rc ? (kind == 3 ? 5u : 2u) : (uint8_t)(kind == 1 ? 1u : kind == 2 ? 3u : 4u);
+    save_slot = (uint8_t)slot;
+    save_until = frame_ms + 1800u;
+}
+
+void app_preset_mask(uint32_t m) { pre_mask = m; }
+
+uint32_t app_state_pack(uint8_t *buf)
+{
+    unsigned i, j;
+    uint32_t sum = 0, n;
+    st_w = buf;
+    st_b(ST_MAGIC);
+    st_b(ST_VER);
+    for (i = 0; i < NSLOT; i++) {
+        st_b(slot_kind[i]);
+        st_i(eng.fx.slot[i].mix);
+        for (j = 0; j < 10u; j++)
+            st_i(fx_u[i].v[j]);
+    }
+    for (j = 0; j < 10u; j++)
+        st_i(fx_u[AMP_SLOT].v[j]);
+    for (j = 0; j < 10u; j++)
+        st_i(input_u.v[j]);
+    st_i(ui.master);
+    st_i(ui.loop_level);
+    st_i((int32_t)ui.bpm10);
+    st_i((int32_t)metro.level);
+    st_b((uint8_t)metro.beats);
+    st_b(take_i);
+    st_b(q_grid);
+    st_b(q_str);
+    n = (uint32_t)(st_w - buf);
+    for (i = 0; i < n; i++)
+        sum += buf[i];
+    st_b((uint8_t)sum);
+    st_b((uint8_t)(sum >> 8));
+    return (uint32_t)(st_w - buf);
+}
+
+#define ST_LEN (2u + 3u * 45u + 40u + 40u + 16u + 4u + 2u)
+void app_state_apply(const uint8_t *buf, uint32_t n)
+{
+    unsigned i, j;
+    uint32_t sum = 0;
+    int32_t v;
+    if (n < ST_LEN || buf[0] != ST_MAGIC || buf[1] != ST_VER)
+        return;
+    for (i = 0; i < ST_LEN - 2u; i++)
+        sum += buf[i];
+    if ((uint8_t)sum != buf[ST_LEN - 2u] || (uint8_t)(sum >> 8) != buf[ST_LEN - 1u])
+        return;
+    st_r = buf + 2;
+    for (i = 0; i < NSLOT; i++) {
+        uint8_t kd = st_gb();
+        int32_t mix = st_gi(), pv[10];
+        for (j = 0; j < 10u; j++)
+            pv[j] = st_gi();
+        if (kd == SK_OFF) {
+            slot_set(i, SK_OFF);
+        } else if (kd < K_COUNT && kd != K_SYNTH && kd != K_INPUT && kd != K_AMP && !slot_set(i, kd)) {
+            for (j = 0; j < KINDS[kd].np; j++)
+                unit_set(&fx_u[i], j, pv[j]);
+            eng.fx.slot[i].mix = mix < 0 ? 0 : mix > 32767 ? 32767 : mix;
+        }
+    }
+    for (j = 0; j < 10u; j++) {
+        v = st_gi();
+        if (j < KINDS[K_AMP].np)
+            unit_set(&fx_u[AMP_SLOT], j, v);
+    }
+    for (j = 0; j < 10u; j++) {
+        v = st_gi();
+        if (j < KINDS[K_INPUT].np)
+            unit_set(&input_u, j, v);
+    }
+    v = st_gi();
+    ui.master = eng.master = v < 0 ? 0 : v > 32767 ? 32767 : v;
+    v = st_gi();
+    ui.loop_level = v < 0 ? 0 : v > 32767 ? 32767 : v;
+    v = st_gi();
+    ui.bpm10 = (uint32_t)(v < 300 ? 300 : v > 3000 ? 3000 : v);
+    v = st_gi();
+    metro.level = v < 0 ? 0 : v > 32767 ? 32767 : v;
+    j = st_gb();
+    pd_metro_beats(&metro, j < 1u ? 1u : j > 8u ? 8u : j);
+    j = st_gb();
+    take_i = j > 4u ? 4u : (uint8_t)j;
+    j = st_gb();
+    q_grid = j > 2u ? 2u : (uint8_t)j;
+    j = st_gb();
+    q_str = j > 100u ? 100u : (uint8_t)j;
+}
+
 void app_init(uint32_t palette)
 {
     zero(&eng, sizeof eng);
@@ -1325,6 +1726,7 @@ void app_init(uint32_t palette)
     metro.level = METRO_LEVEL_DEF;
     metro_bpm10 = 0;
     metro_following = 0;
+    viz_on = 0;
     pd_arena_init(&arena, pool, sizeof pool);
     pd_engine_init(&eng, &arena, PD_FS);
     synth_u.kind = K_SYNTH;
@@ -1337,18 +1739,26 @@ void app_init(uint32_t palette)
         unit_set(&input_u, i, KINDS[K_INPUT].p[i].def);
     if (!APP_SOURCE_SELECT)
         pd_engine_select(&eng, PD_SRC_INPUT);
-    fx_add(K_DRIVE);                                     /* EFX1 DRIVE, EFX2 DELAY, EFX3 OFF (a GAIN, bypassed) */
-    fx_add(K_DELAY);
+    /* EFX1 DRIVE, EFX2 and EFX3 OFF (a GAIN each, bypassed): no 88 KB delay at start-up, the looper has the room */
+    fx_add(K_FUZZ);
+    fx_add(K_GAIN);
     fx_add(K_GAIN);
     fx_add(K_AMP);                                       /* the AMP card: rack slot 3, after EFX3 */
-    slot_kind[0] = K_DRIVE;
-    slot_kind[1] = K_DELAY;
+    slot_kind[0] = K_FUZZ;
+    slot_set(1, SK_OFF);
     slot_set(2, SK_OFF);
-    eng.fx.slot[1].mix = 9000;
     ui.master = eng.master = 26214;
     ui.loop_level = 32767;
-    ui.bpm10 = 1200;
+    ui.bpm10 = 1300;
     clock_s = 0;
+    /* startup settings: EFX1 FUZZ mix 75, fuzz 65, bias 50; amp CLEAN gain 37; click 20; 8-bar takes at 130 BPM, 4 beats */
+    eng.fx.slot[0].mix = 24576;
+    unit_set(&fx_u[0], 0, 21299);
+    unit_set(&fx_u[0], 1, 16384);
+    unit_set(&fx_u[AMP_SLOT], PD_AMP_GAIN, 12124);
+    metro.level = 6554;
+    pd_metro_beats(&metro, 4);
+    take_i = 4;
     ui.page = P_HOME;
     ui.home_focus = 0;
     ui.palette = (uint8_t)(palette % ui_palette_count());

@@ -89,7 +89,7 @@ static void trace_why(uint32_t why);
  * value (its detents go straight to app_knob), VOL+ works the tape and VOL- stops it (the volume is the pot's, and
  * MENU's MASTER). ---- */
 static const uint8_t KEYMAP[PA_KEYS] = { APP_K_SEL, APP_K_HOME, APP_K_STOP, APP_K_LOOP, APP_K_UP, APP_K_DN };
-#define SPLASH_MS 700u                /* the power-on screen stays this long */
+#define SPLASH_MS 5000u               /* the power-on screen stays this long */
 /* the battery's thresholds on PC10 (SARADC ch9, 0..1023): a 1/2 divider on a 3.3 V reference is assumed, so 3.55 /
  * 3.75 / 3.95 V. PROVISIONAL: PC10 reads 617 on USB power (4.0 V); to check against a discharging unit */
 #define BATT_1 550u
@@ -108,6 +108,7 @@ static int32_t abuf_out[2u * HALF_WORDS] __attribute__((aligned(4)));
 static int32_t abuf_in[2u * HALF_WORDS] __attribute__((aligned(4)));
 static int16_t in16[HALF_FRAMES], out16[2u * HALF_FRAMES];
 static volatile uint32_t a_halves, a_us_max, a_us_last;
+static uint32_t spl_t0, spl_n;         /* the power-on picture's clock, and the letters shown */
 static volatile int32_t vol_q15;      /* the volume pot, 0..32767 */
 static uint32_t f_us_last, f_us_max, f_count, midi_count;
 static uint32_t blit_us, blit_n, f_blit_us, f_blit_n;   /* the LCD's share of a frame: time and strips sent */
@@ -454,6 +455,192 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
     irq_restore(f);
     return rc;
 }
+/* the saved settings: one 4 KiB sector inside the update staging area (the third of its five; the boot clean-up looks
+ * only at the area's first bytes and its record, and an update rewrites the area: the settings then fall back to the
+ * defaults). A save silences the output first: an erase stops the interrupts. */
+/* PRESETS: five slots in two flash sectors used as a log. Every save or delete appends one 256-byte record (the state,
+ * then at 240: marker, slot, kind, sequence, check); nothing is erased until a sector is full, and then the live records
+ * are copied to the other sector (oldest first) before the full one is erased: a power cut never loses a slot. */
+#define PS_BASE(s) (OTA_AREA + 0x2000u + (uint32_t)(s) * 0x1000u)
+static uint8_t set_buf[256], set_chk[256];
+static uint8_t ps_live[5], ps_sec[5], ps_pg[5], ps_cur;
+static uint16_t ps_seq[5], ps_top;
+static uint8_t ps_used[2];
+static uint32_t ps_mask;
+static int ps_scan(void)
+{
+    uint32_t s, p, i;
+    int have = 0;
+    uint16_t newest = 0, kseq[5];
+    uint8_t kk[5], any[5];
+    for (i = 0; i < 5; i++)
+        any[i] = ps_live[i] = 0;
+    ps_used[0] = ps_used[1] = 0;
+    ps_cur = 0;
+    for (s = 0; s < 2; s++)
+        for (p = 0; p < 16; p++) {
+            uint32_t blank = 1;
+            if (ota_fread(PS_BASE(s) + p * 256u, set_chk, 256))
+                return -1;
+            for (i = 0; i < 256 && blank; i++)
+                blank = set_chk[i] == 0xFFu;
+            if (blank)
+                continue;
+            ps_used[s] = (uint8_t)(p + 1u);
+            if (set_chk[240] != 0xA5u || set_chk[241] > 4u || (set_chk[242] != 1u && set_chk[242] != 2u)
+                || (uint8_t)(0xA5u ^ set_chk[241] ^ set_chk[242] ^ set_chk[243] ^ set_chk[244]) != set_chk[245])
+                continue;
+            {
+                uint32_t sl = set_chk[241];
+                uint16_t q = (uint16_t)(set_chk[243] | (set_chk[244] << 8));
+                if (!any[sl] || (int16_t)(q - kseq[sl]) >= 0) {
+                    any[sl] = 1;
+                    kseq[sl] = q;
+                    kk[sl] = set_chk[242];
+                    ps_sec[sl] = (uint8_t)s;
+                    ps_pg[sl] = (uint8_t)p;
+                }
+                if (!have || (int16_t)(q - newest) >= 0) {
+                    have = 1;
+                    newest = q;
+                    ps_cur = (uint8_t)s;
+                }
+            }
+        }
+    ps_mask = 0;
+    for (i = 0; i < 5; i++)
+        if (any[i] && kk[i] == 1u) {
+            ps_live[i] = 1;
+            ps_seq[i] = kseq[i];
+            ps_mask |= 1u << i;
+        }
+    ps_top = have ? newest : 0;
+    if (!have)
+        ps_cur = ps_used[1] < ps_used[0] ? 1u : 0u;
+    return 0;
+}
+static int ps_wr(uint32_t off, uint32_t n_state, uint32_t slot, uint32_t kind, uint16_t seq)
+{
+    uint32_t i;
+    int rc;
+    (void)n_state;
+    set_buf[240] = 0xA5u;
+    set_buf[241] = (uint8_t)slot;
+    set_buf[242] = (uint8_t)kind;
+    set_buf[243] = (uint8_t)seq;
+    set_buf[244] = (uint8_t)(seq >> 8);
+    set_buf[245] = (uint8_t)(0xA5u ^ slot ^ kind ^ (seq & 0xFFu) ^ (seq >> 8));
+    rc = fl_write(off, set_buf, 256);
+    if (!rc)
+        rc = ota_fread(off, set_chk, 256);
+    for (i = 0; !rc && i < 256; i++)
+        if (set_chk[i] != set_buf[i])
+            rc = -9;
+    return rc;
+}
+static int ps_erase(uint32_t s)
+{
+    uint32_t took;
+    int rc;
+    fm1_wdt_feed();
+    rc = fl_erase4k(PS_BASE(s), &took);
+    fm1_wdt_feed();
+    return rc;
+}
+static int ps_compact(void)
+{
+    uint8_t ord[5];
+    uint32_t n = 0, i, j, from = ps_cur, to = from ^ 1u;
+    int rc = ps_erase(to);
+    for (i = 0; i < 5; i++)
+        if (ps_live[i])
+            ord[n++] = (uint8_t)i;
+    for (i = 0; i < n; i++)                    /* oldest first: the newest is copied last */
+        for (j = i + 1; j < n; j++)
+            if ((int16_t)(ps_seq[ord[j]] - ps_seq[ord[i]]) < 0) {
+                uint8_t t = ord[i];
+                ord[i] = ord[j];
+                ord[j] = t;
+            }
+    for (i = 0; !rc && i < n; i++) {
+        rc = ota_fread(PS_BASE(ps_sec[ord[i]]) + ps_pg[ord[i]] * 256u, set_buf, 256);
+        if (!rc)
+            rc = fl_write(PS_BASE(to) + i * 256u, set_buf, 256);
+    }
+    if (!rc)
+        rc = ps_erase(from);
+    return rc;
+}
+static int ps_put(unsigned slot, unsigned kind)
+{
+    uint32_t i, s;
+    int rc = ps_scan();
+    if (rc)
+        return rc;
+    s = ps_cur;
+    if (ps_used[s] >= 16u) {
+        rc = ps_compact();
+        if (!rc)
+            rc = ps_scan();
+        if (rc)
+            return rc;
+        s = ps_cur;
+        if (ps_used[s] >= 16u)
+            return -8;
+    }
+    for (i = 0; i < 256; i++)
+        set_buf[i] = 0xFFu;
+    if (kind == 1u)
+        (void)app_state_pack(set_buf);
+    return ps_wr(PS_BASE(s) + ps_used[s] * 256u, 0, slot, kind, (uint16_t)(ps_top + 1u));
+}
+static int ps_load(unsigned slot)
+{
+    if (slot > 4u || !ps_live[slot] || ota_fread(PS_BASE(ps_sec[slot]) + ps_pg[slot] * 256u, set_chk, 256))
+        return -2;
+    app_state_apply(set_chk, 240);
+    return 0;
+}
+static int ps_job(int kind, unsigned slot)
+{
+    int rc, v = vol_q15;
+    if (!flash_ok)
+        return -1;
+    if (kind == 3) {
+        rc = ps_scan();
+        if (!rc)
+            rc = ps_load(slot);
+    } else {
+        vol_q15 = 0;                           /* an erase stops the interrupts: silence first */
+        fm1_delay_ms(5);
+        fm1_wdt_feed();
+        rc = ps_put(slot, (unsigned)kind);
+        fm1_wdt_feed();
+        vol_q15 = v;
+    }
+    if (!ps_scan())
+        app_preset_mask(ps_mask);
+    return rc;
+}
+static void settings_load(void)                /* at start: the newest saved preset (or the old single save) */
+{
+    uint32_t i, best = 9;
+    if (!flash_ok)
+        return;
+    if (!ps_scan()) {
+        for (i = 0; i < 5; i++)
+            if (ps_live[i] && (best == 9u || (int16_t)(ps_seq[i] - ps_seq[best]) > 0))
+                best = i;
+        app_preset_mask(ps_mask);
+        if (best != 9u) {
+            (void)ps_load(best);
+            return;
+        }
+    }
+    if (!ota_fread(PS_BASE(0), set_chk, 256) && set_chk[0] == 0xB4u)
+        app_state_apply(set_chk, 240);         /* a single save from an earlier build */
+}
+
 static void ota_show(uint32_t step, int32_t code)
 {
     static const char *const STEP[] = { "", "PACKAGE", "CHECK HEAD", "LOADER", "CONFIRM", "RESTART" };
@@ -485,13 +672,14 @@ static void app_main(void)
     uint32_t last_key = 0, last_frame = 0, last_vol = 0, last_batt = 0;
     int32_t enc_seen = 0, batt_iir = 0;
 #define BOOT_MARK(i) (boot_us[i] = (fm1_ticks() - boot_t0) / FM1_TICKS_PER_US)
-    app_init(0);
+    app_init(2);                      /* 2: AMBER (GREY 0, GREEN 1) */
     BOOT_MARK(0);
     trace.phase = PH_APP;
     lcd_init();
     BOOT_MARK(1);
     trace.phase = PH_LCD;
     ui_splash(PENDEL_VERSION);        /* Felucca's power-on screen; the app's frames start at SPLASH_MS */
+    spl_t0 = ms;
     lcd_cmd(0x29, 0, 0);              /* DISPON after the first picture */
     BOOT_MARK(2);
     trace.phase = PH_FRAME;
@@ -508,6 +696,7 @@ static void app_main(void)
     flash_ok = fm1_flash_size_from_jedec(flash_jedec) == 0x100000u;
     if (flash_ok)
         ota_boot_cleanup();           /* a staging area an update left behind */
+    settings_load();              /* the settings saved with LOOP + STOP */
     usb_start();
     BOOT_MARK(3);
     trace.phase = PH_USB;
@@ -529,7 +718,22 @@ static void app_main(void)
             trace_why(WHY_SOFTKEY);
             leave(1);
         }
+        if (now - spl_t0 < SPLASH_MS) {   /* the name comes in a letter at a time, after the face */
+            uint32_t t = now - spl_t0, n = t < 600u ? 0u : (t - 600u) / 140u + 1u;
+            if (n > 8u)
+                n = 8u;
+            if (n != spl_n) {
+                spl_n = n;
+                ui_splash_n(n);
+            }
+        }
         ota_service();                /* the M-UPGRADE handshake */
+        {
+            unsigned psl;
+            int pk = app_preset_req(&psl);
+            if (pk)
+                app_preset_done(pk, psl, ps_job(pk, psl));
+        }
         if (usb.ota_req) {            /* the M-UPGRADE upgrade command */
             int32_t v = vol_q15;
             usb.ota_req = 0;

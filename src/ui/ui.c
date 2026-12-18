@@ -27,6 +27,7 @@ void ui_lint_cell(int32_t x0, int32_t y0, int32_t x1, int32_t y1);      /* a car
 
 #define CV_MAX (240u * 40u)       /* the canvas: a 240 x 40 strip, 19 KB (the Pocket AMP's RAM; draw_screen) */
 #include "gfx.c"
+#include "splash_art.h"
 
 #include "ui_icons.h"
 
@@ -159,6 +160,25 @@ static void tape_strip(int32_t x, int32_t y, int32_t w, int32_t h, const ui_mode
     cv_rrect(x, y, w, h, 3, T_RAISE, under);
     cv_rect(x, y + 2, w, 1, T_LINE);                         /* the tape's edges */
     cv_rect(x, y + h - 3, w, 1, T_LINE);
+    if (m->grid_q8 && m->grid_bar) {                         /* the grid: a line a bar, a tick a beat (under the wave) */
+        int32_t g = (int32_t)m->grid_q8, pk = 0, bpb = m->grid_bar;
+        uint16_t gbar = ux_mix(T_RAISE, T_ACCENT, 80), gbeat = ux_mix(T_RAISE, T_ACCENT, 55);
+        for (c = 0; c < w; c++) {
+            int32_t bq = head * 256 + (c - half) * (UI_WAVE * 256) / w, k;
+            if (!wrap && bq < 0)
+                continue;
+            k = bq >= 0 ? bq / g : -((-bq + g - 1) / g);
+            if (c && k != pk) {
+                if ((((k % bpb) + bpb) % bpb) == 0)
+                    cv_rect(x + c, y + 3, 2, h - 6, gbar);
+                else {
+                    cv_rect(x + c, y + 3, 1, 7, gbeat);
+                    cv_rect(x + c, y + h - 10, 1, 7, gbeat);
+                }
+            }
+            pk = k;
+        }
+    }
     for (c = 0; c < w; c++) {
         int32_t off = c - half, bin = head + off * UI_WAVE / w, a;
         if (wrap)
@@ -168,9 +188,9 @@ static void tape_strip(int32_t x, int32_t y, int32_t w, int32_t h, const ui_mode
         a = m->wave[bin] * (h / 2 - 4) / 255;
         cv_rect(x + c, cy - a, 1, 2 * a + 1, off < 0 ? fg : rest);
     }
-    cv_rect(x + half - 1, y, 2, h, T_ACCENT);                /* the head */
-    cv_rect(x + half - 3, y, 6, 2, T_ACCENT);
-    cv_rect(x + half - 3, y + h - 2, 6, 2, T_ACCENT);
+    cv_rect(x + half - 1, y, 2, h, T_REC);                   /* the head */
+    cv_rect(x + half - 3, y, 6, 2, T_REC);
+    cv_rect(x + half - 3, y + h - 2, 6, 2, T_REC);
 }
 
 /* ------------------------------------------------------------- parts --- */
@@ -306,7 +326,7 @@ static void header(const ui_model_t *m, uint32_t ic, const char *title)
         goto right;
     }
     if (m->head_slot) {
-        char d[2] = { m->head_slot < 4u ? (char)('0' + m->head_slot) : m->head_slot == 4u ? 'A' : m->head_slot == 5u ? 'T' : 'I', 0 };
+        char d[2] = { m->head_slot < 4u ? (char)('0' + m->head_slot) : m->head_slot == 4u ? 'A' : m->head_slot == 5u ? 'T' : m->head_slot == 7u ? 'R' : 'I', 0 };
         cv_rrect(4, 4, 16, 16, -4, T_THEME, T_BG);
         cv_text_in(4, 4 + CAP_IN(S, 16), 16, &AF_S, d, T_INK, T_THEME);
     } else if (ic) {
@@ -477,10 +497,10 @@ static void scope(int32_t x, int32_t y, int32_t w, int32_t h, const int8_t *s, u
  * a 3 px gauge), the TAPE band (its state, length and level as a card's; the loop passing the head) and the scope (the output; the input's gain and level over it), the two the same height, the footer.
  * LEFT / RIGHT pick a card, the band or the scope (its own colour), the knob sets its value, the push opens it (on the
  * band the push works the tape). */
-#define TAPE_Y PANEL_Y
-#define TAPE_H 59
-#define SCOPE_Y (TAPE_Y + TAPE_H + 4)             /* the cards' 4 px gap */
-#define SCOPE_H (PANEL_Y + PANEL_H - SCOPE_Y)
+#define SCOPE_Y PANEL_Y                    /* the input and amp box under the cards, the tape at the bottom (tape at the bottom) */
+#define SCOPE_H 59
+#define TAPE_Y (SCOPE_Y + SCOPE_H + 4)             /* the cards' 4 px gap */
+#define TAPE_H (PANEL_Y + PANEL_H - TAPE_Y)
 
 /* HOME's focus: the card, band or scope a faint THEME over SURF (FOCUS_PCT), its name and gauge in ACCENT (Felucca's
  * hot card), the value as it is unfocused */
@@ -544,24 +564,38 @@ static void home(const ui_model_t *m)
     header(m, IC_HOME + 1u, 0);
     for (i = 0; i < 4; i++)
         card(i, m->focus == i, m);
-    tape_band(m, m->focus == 4);
-    {   /* the scope: the output; over it the input, its gain (the knob's when in focus) and its level */
-        int sf = m->focus == 5;
-        uint16_t bg = sf ? focus_bg() : T_SURF, lc = sf ? T_ACCENT : T_MID, vc = T_THEME;
-        int32_t lx = PANEL_X + 5, x;
-        cv_panel_in(PANEL_X, SCOPE_Y, PANEL_W, SCOPE_H, 4, bg, T_BG);
-        LINT_CELL(PANEL_X, SCOPE_Y, PANEL_X + PANEL_W, SCOPE_Y + SCOPE_H);
-        scope(PANEL_X + 5, SCOPE_Y + 18, PANEL_W - 10, SCOPE_H - 28, m->scope, T_THEME);
-        icon_in(lx, SCOPE_Y + 3 + AF_S_CAP_Y, 12, AF_S_CAP_H, IC_INPUT, 12, lc, bg);
-        x = cv_text_on(lx + 14, SCOPE_Y + 3, &AF_S, "IN", lc, bg);
-        x = cv_text_on(x + 6, SCOPE_Y + 3, &AF_S, m->in_value, vc, bg);
-        meter(x + 8, SCOPE_Y + 3 + AF_S_CAP_Y + AF_S_CAP_H / 2 - 1, PANEL_X + PANEL_W - 5 - (x + 8), 3, m->in_level, bg);
-        meter(PANEL_X + 5, SCOPE_Y + SCOPE_H - 7, PANEL_W - 10, 2, m->out_level, bg);
+    tape_band(m, m->focus == 6);
+    {   /* two panels (two panels, each two cards wide: the REC right): the input on the left, over the output's scope (its gain, the knob's when in focus, and its
+         * level), and REC on the right, as a card (the take length) */
+        int inf = m->focus == 4, recf = m->focus == 5;
+        int32_t gap = 2, pw = 116, lx = PANEL_X + 5, x, rpx = PANEL_X + pw + gap, rx = rpx + 5;
+        uint16_t bgi = inf ? focus_bg() : T_SURF, bgr = recf ? focus_bg() : T_SURF, vc = T_THEME;
+        uint16_t lc = inf ? T_ACCENT : T_MID, rc = recf ? T_ACCENT : T_MID;
+        cv_panel_in(PANEL_X, SCOPE_Y, pw, SCOPE_H, 4, bgi, T_BG);
+        LINT_CELL(PANEL_X, SCOPE_Y, PANEL_X + pw, SCOPE_Y + SCOPE_H);
+        scope(PANEL_X + 5, SCOPE_Y + 18, pw - 10, SCOPE_H - 28, m->scope, T_THEME);
+        icon_in(lx, SCOPE_Y + 3 + AF_S_CAP_Y, 12, AF_S_CAP_H, IC_INPUT, 12, lc, bgi);
+        x = cv_text_on(lx + 14, SCOPE_Y + 3, &AF_S, "IN", lc, bgi);
+        x = cv_text_on(x + 6, SCOPE_Y + 3, &AF_S, m->in_value, vc, bgi);
+        if (PANEL_X + pw - 5 - (x + 6) > 6)
+            meter(x + 6, SCOPE_Y + 3 + AF_S_CAP_Y + AF_S_CAP_H / 2 - 1, PANEL_X + pw - 5 - (x + 6), 3, m->in_level, bgi);
+        meter(PANEL_X + 5, SCOPE_Y + SCOPE_H - 7, pw - 10, 2, m->out_level, bgi);
+        cv_panel_in(rpx, SCOPE_Y, pw, SCOPE_H, 4, bgr, T_BG);
+        LINT_CELL(rpx, SCOPE_Y, rpx + pw, SCOPE_Y + SCOPE_H);
+        icon_in(rx, SCOPE_Y + 3 + AF_S_CAP_Y, 12, AF_S_CAP_H, IC_LOOP, 12, rc, bgr);
+        cv_text_on(rx + 14, SCOPE_Y + 3, &AF_S, m->rec_label ? m->rec_label : "REC", rc, bgr);
+        if (text_w(&AF_M, m->rec_value) <= pw - 10)
+            cv_text_on(rx, SCOPE_Y + 20, &AF_M, m->rec_value, vc, bgr);
+        else
+            cv_text_fit(rx, SCOPE_Y + 23, &AF_S, m->rec_value, vc, bgr, pw - 10);
+        cv_text_on(rx, SCOPE_Y + 42, &AF_S, m->rec_value2, rc, bgr);
     }
     if (m->focus < 4)
         footer(m, m->card_icon[m->focus], m->card_label[m->focus], "HOME");
-    else if (m->focus == 4)
+    else if (m->focus == 6)
         footer(m, IC_LOOP + 1u, "TAPE", "HOME");
+    else if (m->focus == 5)
+        footer(m, IC_LOOP + 1u, "REC", "HOME");
     else
         footer(m, IC_INPUT + 1u, "INPUT", "HOME");
 }
@@ -777,26 +811,36 @@ static uint32_t strip_sig[H / STRIP];                  /* (ui_draw's: the strips
 #define SPL_PAD 16
 #define SPL_PITCH 20
 
-void ui_splash(const char *version)
+static void splash_draw(uint32_t n)
 {
-    static const char *const L[4] = { "Pendel", 0, "H\xFCgelton Instruments", "with community" };
-    int32_t ty = SPL_X0 + SPL_PAD - AF_M_CAP_Y;                       /* the first line's top */
-    int32_t by = SPL_X0 + SPL_SQ - SPL_PAD - AF_M_CAP_H - AF_M_CAP_Y; /* the last line's top */
     uint32_t y;
-    for (y = 0; y < H; y += STRIP) {
-        cv_begin(W, STRIP, T_BG);
+    for (y = 0; y < H; y += STRIP) {                                  /* the picture, 1:1: the whole screen */
+        int32_t py;
+        cv_begin(W, STRIP, 0x0000);
         cv_oy = -(int32_t)y;
-        cv_rect(SPL_X0, SPL_X0, SPL_SQ, SPL_SQ, T_RAISE);
-        cv_text_on(SPL_X0 + SPL_PAD, ty, &AF_M, L[0], T_TEXT, T_RAISE);
-        cv_text_on(SPL_X0 + SPL_PAD, ty + SPL_PITCH, &AF_M, version, T_TEXT, T_RAISE);
-        cv_text_on(SPL_X0 + SPL_PAD, by - SPL_PITCH, &AF_M, L[2], T_TEXT, T_RAISE);
-        cv_text_on(SPL_X0 + SPL_PAD, by, &AF_M, L[3], T_TEXT, T_RAISE);
+        for (py = (int32_t)y; py < 240 && py < (int32_t)(y + STRIP); py++) {
+            int32_t px = 0, lim = py >= SPL_TY0 ? (n ? (int32_t)SPL_LX[n > 8u ? 7u : n - 1u] : 0) : 240;
+            while (px < lim) {
+                uint32_t v = (SPL_BMP[py][px >> 2] >> ((px & 3) * 2)) & 3u;
+                int32_t e = px + 1;
+                if (!v) {
+                    px++;
+                    continue;
+                }
+                while (e < lim && ((SPL_BMP[py][e >> 2] >> ((e & 3) * 2)) & 3u) == v)
+                    e++;
+                cv_rect(px, py, e - px, 1, SPL_PAL[v]);
+                px = e;
+            }
+        }
         cv_oy = 0;
         cv_blit(0, y);
         strip_sig[y / STRIP] = 0;                                     /* the next frame redraws everything */
     }
     lcd_sync();
 }
+void ui_splash(const char *version) { (void)version; splash_draw(0); }     /* the face alone */
+void ui_splash_n(uint32_t n) { splash_draw(n); }                       /* and n letters of BARFWARE */
 void ui_notice(const char *title, const char *line)
 {
     uint32_t y;
@@ -816,9 +860,254 @@ void ui_palette(uint32_t i) { palette_set(i % NPALETTES); }
 const char *ui_palette_name(uint32_t i) { return UI_PALETTES[i % NPALETTES].name; }
 uint32_t ui_palette_count(void) { return NPALETTES; }
 
+/* the visualizer: the splash picture over the whole screen, its four greys run through a palette that mixes toward the
+ * reverse (black on white) by the pulse */
+/* ---- the visualizers: 11 modes (the arrows step them): 1 WAVEFORM 2 SCROLL 3 RINGS 4 DISK 5 RADIAL 6 SHAPES 7 LED
+ * 8 MIRROR 9 LISSAJOUS 10 GRID 11 SPLASH FADE. Integer only (the chip has no floating point) ---- */
+#define VZ_N 10u
+#define VZ_LOGO 35u                              /* how strong the logo behind them is, percent */
+static const uint16_t VQ[65] = { 0, 6, 13, 19, 25, 31, 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 98, 104, 109, 115, 121, 126, 132, 137, 142, 147, 152, 157, 162, 167, 172, 177, 181, 185, 190, 194, 198, 202, 206, 209, 213, 216, 220, 223, 226, 229, 231, 234, 237, 239, 241, 243, 245, 247, 248, 250, 251, 252, 253, 254, 255, 255, 256, 256, 256 };
+static int32_t vsin(int32_t a)
+{
+    int32_t s = 1;
+    a &= 255;
+    if (a >= 128) { a -= 128; s = -1; }
+    if (a > 64) a = 128 - a;
+    return s * (int32_t)VQ[a];
+}
+static int32_t vcos(int32_t a) { return vsin(a + 64); }
+static uint32_t vh(uint32_t a) { a *= 2654435761u; a ^= a >> 15; a *= 2246822519u; a ^= a >> 13; return a; }
+static int32_t visqrt(int32_t v)
+{
+    int32_t r = 0, b = 1 << 14;
+    if (v <= 0) return 0;
+    while (b > v) b >>= 2;
+    for (; b; b >>= 2) {
+        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1;
+    }
+    return r;
+}
+static uint32_t vz_frame, vz_bar, vz_lastbeat = 99u, vz_lv, vz_dec, vz_label, vz_prev = 255u, vz_dirty;
+static uint8_t vz_hist[120], vz_col[40];
+
+static void viz_prep(const ui_model_t *m)
+{
+    uint32_t i, inv = 255u - m->beat_frac, l = ((uint32_t)m->out_level >> 7) * 2u;
+    vz_frame++;
+    if (m->beat != vz_lastbeat) {
+        vz_lastbeat = m->beat;
+        if (m->beat == 0)
+            vz_bar++;
+    }
+    vz_dec = inv * inv / 255u;
+    l = l > vz_dec / 5u ? l : vz_dec / 5u;                 /* the beat alone keeps it moving */
+    vz_lv = l > 255u ? 255u : l;
+    for (i = 0; i < 119u; i++)
+        vz_hist[i] = vz_hist[i + 1];
+    vz_hist[119] = (uint8_t)vz_lv;
+    for (i = 0; i < 40u; i++) {
+        uint32_t t = vz_lv * (100u + (vh(i * 977u + (vz_frame >> 2)) & 255u)) / 356u;
+        if (t > vz_col[i])
+            vz_col[i] = (uint8_t)t;
+        else
+            vz_col[i] = (uint8_t)(vz_col[i] - (vz_col[i] >> 3) - (vz_col[i] ? 1 : 0));
+    }
+    vz_dirty = 0;
+    if (m->viz_mode != vz_prev) {
+        vz_prev = m->viz_mode;
+        vz_label = 45u;
+        vz_dirty = 1;
+    } else if (vz_label) {
+        vz_label--;
+        vz_dirty = 1;
+    }
+}
+
+/* the splash picture over the screen: its four greys mixed toward the reverse by k (0..255), scaled to pct % */
+static void vsplash(uint32_t k, uint32_t pct)
+{
+    uint16_t vp[4];
+    uint32_t r, x, i;
+    int32_t y0 = -cv_oy;
+    for (i = 0; i < 4u; i++) {
+        uint32_t a = SPL_PAL[i], b = SPL_PAL[3u - i];
+        uint32_t rr = ((a >> 11) * (255u - k) + (b >> 11) * k) / 255u * pct / 100u;
+        uint32_t gg = (((a >> 5) & 63u) * (255u - k) + ((b >> 5) & 63u) * k) / 255u * pct / 100u;
+        uint32_t bb = ((a & 31u) * (255u - k) + (b & 31u) * k) / 255u * pct / 100u;
+        vp[i] = swap16((rr << 11) | (gg << 5) | bb);
+    }
+    for (r = 0; r < cv_h; r++) {
+        int32_t py = y0 + (int32_t)r;
+        uint16_t *row = cv_px + r * cv_w;
+        if (py < 0 || py >= 240)
+            continue;
+        for (x = 0; x < 240u; x++)
+            row[x] = vp[(SPL_BMP[py][x >> 2] >> ((x & 3u) * 2u)) & 3u];
+    }
+}
+
+/* a ring (or a disc when w >= r) centred cx, cy, radius r, w px thick */
+static void vring(int32_t cx, int32_t cy, int32_t r, int32_t w, uint16_t c)
+{
+    int32_t ro = r, ri = r - w, y, ya = -cv_oy, yb = -cv_oy + (int32_t)cv_h - 1;
+    if (r <= 0)
+        return;
+    for (y = cy - ro > ya ? cy - ro : ya; y <= cy + ro && y <= yb; y++) {
+        int32_t dy = y - cy, o = visqrt(ro * ro - dy * dy);
+        if (ri > 0 && dy > -ri && dy < ri) {
+            int32_t in = visqrt(ri * ri - dy * dy);
+            cv_rect(cx - o, y, o - in + 1, 1, c);
+            cv_rect(cx + in, y, o - in + 1, 1, c);
+        } else
+            cv_rect(cx - o, y, 2 * o + 1, 1, c);
+    }
+}
+
+static void viz_modes(const ui_model_t *m)
+{
+    uint16_t c0 = T_THEME, cd = ux_mix(T_BG, T_THEME, 35);
+    int32_t i, j, cx = 120, cy = 120, dec = (int32_t)vz_dec, lv = (int32_t)vz_lv;
+    vsplash(0, VZ_LOGO);                                /* the logo, faint, behind every one */
+    switch (m->viz_mode) {
+    case 0: {                                           /* WAVEFORM */
+        int32_t pk = 24, x0 = 0, y0 = 0;
+        for (i = 0; i < UI_SCOPE; i++) {
+            int32_t a = m->scope[i] < 0 ? -m->scope[i] : m->scope[i];
+            pk = a > pk ? a : pk;
+        }
+        cv_rect(0, 119, 240, 2, cd);
+        for (i = 0; i < UI_SCOPE; i++) {
+            int32_t x = i * 239 / (UI_SCOPE - 1), y = 120 - (int32_t)m->scope[i] * 100 / pk;
+            if (i)
+                cv_line_t(x0, y0 - 1, x, y - 1, c0, 3);
+            x0 = x;
+            y0 = y;
+        }
+        break;
+    }
+    case 1:                                             /* SCROLLING */
+        for (i = 0; i < 120; i++) {
+            int32_t h = (int32_t)vz_hist[i] * 110 / 255 + 1;
+            cv_rect(i * 2, 120 - h, 2, 2 * h, ux_mix(cd, c0, i * 100 / 119));
+        }
+        break;
+    case 2:                                             /* PULSE RINGS over the picture */
+        for (i = 0; i < 3; i++)
+            vring(cx, cy, ((int32_t)m->beat_frac + 256 * i) * 120 / 768 + 1, 5 - i, ux_mix(c0, T_BG, i * 25));
+        vring(cx, cy, 6 + dec * 14 / 255, 20, c0);
+        break;
+    case 3:                                             /* BEAT DISK over the picture */
+        for (i = 0; i < 8; i++) {
+            int32_t a = (int32_t)(vz_frame * 2u) + i * 32;
+            cv_line_t(cx + 14 * vcos(a) / 256, cy + 14 * vsin(a) / 256, cx + 105 * vcos(a) / 256, cy + 105 * vsin(a) / 256, cd, 2);
+        }
+        for (i = 0; i < 4; i++)
+            vring(cx, cy, 30 + i * 25 + dec * 8 / 255, 4, i & 1 ? cd : c0);
+        vring(cx, cy, 14 + dec * 10 / 255, 20, c0);
+        break;
+    case 4:                                             /* RADIAL BARS over the picture */
+        for (i = 0; i < 48; i++) {
+            int32_t a = i * 256 / 48, len = 6 + (int32_t)vz_col[i * 40 / 48] * 52 / 255;
+            cv_line_t(cx + 58 * vcos(a) / 256, cy + 58 * vsin(a) / 256, cx + (58 + len) * vcos(a) / 256, cy + (58 + len) * vsin(a) / 256, c0, 3);
+        }
+        break;
+    case 5: {                                           /* SHAPES over the picture */
+        int32_t h = 34 + dec * 40 / 255, rr = 58 + lv * 30 / 255, tr = 75 + dec * 30 / 255, a0 = (int32_t)vz_frame;
+        cv_rect(cx - h, cy - h, 2 * h, 4, c0);
+        cv_rect(cx - h, cy + h - 4, 2 * h, 4, c0);
+        cv_rect(cx - h, cy - h, 4, 2 * h, c0);
+        cv_rect(cx + h - 4, cy - h, 4, 2 * h, c0);
+        vring(cx, cy, rr, 4, cd);
+        for (i = 0; i < 3; i++) {
+            int32_t a = a0 + i * 85, b = a0 + (i + 1) * 85;
+            cv_line_t(cx + tr * vcos(a) / 256, cy + tr * vsin(a) / 256, cx + tr * vcos(b) / 256, cy + tr * vsin(b) / 256, c0, 3);
+        }
+        break;
+    }
+    case 6:                                             /* LED BARS */
+        for (i = 0; i < 12; i++) {
+            int32_t n = (int32_t)vz_col[i * 3] * 14 / 255;
+            for (j = 0; j < 14; j++)
+                cv_rect(10 + i * 19, 215 - j * 14, 14, 10, j < n ? (j >= 11 ? 0xF800 : c0) : ux_mix(T_BG, T_THEME, 12));
+        }
+        break;
+    case 7:                                             /* MIRROR BARS */
+        cv_rect(0, 119, 240, 2, cd);
+        for (i = 0; i < 40; i++) {
+            int32_t h = (int32_t)vz_col[i] * 105 / 255 + 2;
+            cv_rect(i * 6 + 1, 120 - h, 4, 2 * h, c0);
+        }
+        break;
+    case 8: {                                           /* LISSAJOUS */
+        int32_t amp = 50 + lv * 60 / 255, ph = (int32_t)vz_frame * 3, px = 0, py = 0;
+        for (i = 0; i <= 128; i++) {
+            int32_t t = i * 2, x = cx + amp * vsin(3 * t + ph) / 256, y = cy + amp * vsin(2 * t) / 256;
+            if (i)
+                cv_line_t(px, py - 1, x, y - 1, c0, 3);
+            px = x;
+            py = y;
+        }
+        break;
+    }
+    case 9:                                             /* GRID PULSE */
+        for (i = 0; i <= 8; i++) {
+            cv_rect(i * 30 - (i == 8), 0, 2, 240, ux_mix(T_BG, T_THEME, 22));
+            cv_rect(0, i * 30 - (i == 8), 240, 2, ux_mix(T_BG, T_THEME, 22));
+        }
+        for (i = 0; i < 64; i++) {
+            uint32_t r = vh((uint32_t)i * 7u + (vz_bar * 8u + m->beat) * 131u) & 255u;
+            if (m->beat == 0 || r < 60u + (vz_lv >> 1))
+                cv_rect((i & 7) * 30 + 3, (i >> 3) * 30 + 3, 26, 26, ux_mix(T_BG, T_THEME, 30 + dec * 70 / 255));
+        }
+        break;
+    default:
+        break;
+    }
+    if (vz_label) {                                     /* which one: 3/11, for a moment after a switch */
+        char b[8];
+        uint32_t n = (uint32_t)m->viz_mode + 1u, k = 0;
+        if (n >= 10u)
+            b[k++] = (char)('0' + n / 10u);
+        b[k++] = (char)('0' + n % 10u);
+        b[k++] = '/'; b[k++] = '1'; b[k++] = '0'; b[k] = 0;
+        cv_text(6, 6, &AF_S, b, T_THEME);
+    }
+}
+
+static void viz(const ui_model_t *m)
+{
+    viz_modes(m);
+}
+
+/* the notice after LOOP + STOP: SAVED, or SAVE FAILED */
+static void save_banner(const ui_model_t *m)
+{
+    static const char *const MS[6] = { "", "SAVED", "SAVE FAILED", "DELETED", "LOADED", "EMPTY" };
+    char b[16];
+    const char *s = MS[m->save_msg < 6u ? m->save_msg : 2u];
+    uint16_t bg = m->save_msg == 2u || m->save_msg == 5u ? (uint16_t)0xF800 : T_THEME;
+    uint32_t q = 0;
+    while (s[q]) {
+        b[q] = s[q];
+        q++;
+    }
+    if (m->save_msg != 2u) {
+        b[q++] = ' ';
+        b[q++] = (char)('0' + m->save_slot % 10u);
+    }
+    b[q] = 0;
+    s = b;
+    int32_t w = (int32_t)text_w(&AF_M, s) + 24, x = (240 - w) / 2;
+    cv_panel_in(x, 100, w, 36, 6, bg, T_BG);
+    LINT_COVER(x, 100, x + w, 136);
+    cv_text_on(x + 12, 106, &AF_M, s, T_BG, bg);
+}
+
 static void draw_screen(const ui_model_t *m)
 {
-    if (m->page == UI_PAGE_LIST)
+    if (m->page == UI_PAGE_VIZ)
+        viz(m);
+    else if (m->page == UI_PAGE_LIST)
         list_page(m);
     else if (m->page == UI_PAGE_TUNER)
         tuner_page(m);
@@ -839,14 +1128,28 @@ static uint32_t strip_hash(void)
     return h | 1u;                                      /* never 0: 0 means "not drawn yet" */
 }
 
+static uint8_t viz_was, viz_last;
+
 void ui_draw(const ui_model_t *m)
 {
     uint32_t y;
+    if (m->page != UI_PAGE_VIZ) {
+        viz_was = 0;
+        vz_prev = 255u;
+    } else {                                            /* the visualizer: drawn when the pulse steps */
+        viz_prep(m);
+        if (m->viz_mode == 255u && viz_was && viz_last == m->viz_step && !vz_dirty)
+            return;
+        viz_was = 1;
+        viz_last = m->viz_step;
+    }
     for (y = 0; y < H; y += STRIP) {
         uint32_t h;
         cv_begin(W, STRIP, T_BG);
         cv_oy = -(int32_t)y;
         draw_screen(m);
+        if (m->save_msg)
+            save_banner(m);
         cv_oy = 0;
         h = strip_hash();
         if (h != strip_sig[y / STRIP]) {
@@ -860,6 +1163,7 @@ void ui_draw(const ui_model_t *m)
 void ui_redraw_all(void)                                /* the panel lost its picture (woke, re-initialised) */
 {
     uint32_t i;
+    viz_was = 0;
     for (i = 0; i < H / STRIP; i++)
         strip_sig[i] = 0;
 }

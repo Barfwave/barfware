@@ -20,7 +20,7 @@ extern const PendelDSP PD_FX_CRUSH;
 enum { PD_FLG_RATE, PD_FLG_FEEDBACK, PD_FLG_PARAMS };         /* 0.6 .. 6.6 ms swept, mixed with the dry */
 extern const PendelDSP PD_FX_FLANGER;
 
-enum { PD_PHS_RATE, PD_PHS_DEPTH, PD_PHS_PARAMS };            /* four all-pass stages around 260 Hz .. 1.6 kHz */
+enum { PD_PHS_RATE, PD_PHS_DEPTH, PD_PHS_SYNC, PD_PHS_GRIT, PD_PHS_PARAMS };            /* four all-pass stages around 260 Hz .. 1.6 kHz */
 extern const PendelDSP PD_FX_PHASER;
 
 enum { PD_TRM_RATE, PD_TRM_DEPTH, PD_TRM_PARAMS };            /* the level, by a sine */
@@ -38,12 +38,27 @@ extern const PendelDSP PD_FX_PITCH;
 enum { PD_ROOM_SIZE, PD_ROOM_DECAY, PD_ROOM_PARAMS };         /* a small room: 15 .. 60 ms, an early tap and a dark tail */
 extern const PendelDSP PD_FX_ROOM;
 
+enum { PD_OCT_SUB, PD_OCT_TONE, PD_OCT_PARAMS };              /* one octave down (a flip-flop on the note), added to the dry */
+extern const PendelDSP PD_FX_OCTAVE;
+
+enum { PD_COMP_SQUASH, PD_COMP_LEVEL, PD_COMP_PARAMS };       /* a feed-forward compressor: threshold and ratio together, make-up */
+extern const PendelDSP PD_FX_COMP;
+
+enum { PD_STUT_CHANCE, PD_STUT_RATE, PD_STUT_SIZE, PD_STUT_LEVEL, PD_STUT_PARAMS };        /* now and then repeats the last few ms (a 1 KiB buffer) */
+extern const PendelDSP PD_FX_STUTTER;
+
+enum { PD_CHO_MODE, PD_CHO_RATE, PD_CHO_DEPTH, PD_CHO_SYNC, PD_CHO_GRIT, PD_CHO_PARAMS };   /* a short wobbling delay added to the dry: CHORUS (1 voice) or ENSEMBLE (3) */
+extern const PendelDSP PD_FX_CHORUS;
+
+/* samples a beat, set by the app every block: a SYNC'd sweep takes 4, 2, 1 or 1/2 of them */
+extern uint32_t pd_fx_spb;
+
 /* an amp: preamp stages on a 12AX7 curve (PD_TUBE), a three-band tone stack (a state-variable filter's low, band and
  * high, centred where the model's stack dips), a power stage's soft limit, a speaker cabinet (a resonant high-pass at
  * 80 Hz, two low-passes); MODEL OFF passes the sound bit for bit. MODEL and CAB are choices (the app sets the middle of
  * their ranges). */
 enum { PD_AMP_MODEL, PD_AMP_GAIN, PD_AMP_BASS, PD_AMP_MID, PD_AMP_TREBLE, PD_AMP_LEVEL, PD_AMP_CAB, PD_AMP_PARAMS };
-enum { PD_AMP_OFF, PD_AMP_CLEAN, PD_AMP_CRUNCH, PD_AMP_LEAD, PD_AMP_MODELS };
+enum { PD_AMP_OFF, PD_AMP_CLEAN, PD_AMP_CRUNCH, PD_AMP_LEAD, PD_AMP_BASSAMP, PD_AMP_MODELS };
 extern const PendelDSP PD_FX_AMP;
 
 /* the semitones a PD_PIT_SEMI value stands for (-12 .. 12), for the display */

@@ -11,7 +11,7 @@
 
 #include <stdint.h>
 
-enum { UI_PAGE_HOME, UI_PAGE_LIST, UI_PAGE_TUNER, UI_PAGES };
+enum { UI_PAGE_HOME, UI_PAGE_LIST, UI_PAGE_TUNER, UI_PAGE_VIZ, UI_PAGES };
 enum { UI_SRC_INSTRUMENT, UI_SRC_INPUT };
 enum { UI_LOOP_EMPTY, UI_LOOP_REC, UI_LOOP_PLAY, UI_LOOP_DUB, UI_LOOP_STOP };   /* as pd_looper's states */
 /* the picture on top of a list page; g[] holds its numbers (0 .. 32767 unless noted) */
@@ -54,6 +54,8 @@ typedef struct {
     uint16_t loop_level;               /* 0 .. 32767 */
     uint8_t wave[UI_WAVE];             /* the loop's peaks, 0 .. 255, across the loop (recording: across the room) */
     uint16_t wave_n;                   /* bins that hold sound (recording: so far) */
+    uint32_t grid_q8;                  /* the tape's grid: bins a beat, Q8 (0: none) */
+    uint8_t grid_bar;                  /* beats in a bar */
     int8_t scope[UI_SCOPE];            /* the output, the latest cycle-ish */
     uint16_t in_level, out_level;      /* peak, 0 .. 32767 */
     uint16_t master;                   /* 0 .. 32767 */
@@ -68,6 +70,15 @@ typedef struct {
     uint8_t head_slot;                 /* the header's cushion: 1..3 an EFX slot, 4 the AMP, 5 TAPE, 6 IN, 0 none (MENU: the cog) */
     char in_value[12];                 /* HOME's scope: the input's gain, as set ("1.0X") */
     int32_t in_bar;                    /* and its gauge, 0 .. 32767 */
+    uint8_t save_slot;                 /* the slot the notice is about (1..5) */
+    uint8_t save_msg;                  /* 0 none, 1 SAVED, 2 SAVE FAILED, 3 DELETED, 4 LOADED, 5 EMPTY (shown for a moment) */
+    uint8_t viz_mode;                  /* which visualizer, 0 .. 10 (10: the splash fade) */
+    uint8_t viz_step;                  /* the visualizer's pulse, 0 (the picture as it is) .. 7 (inverted) */
+    const char *rec_label;             /* HOME's scope, right half: REC and the take length */
+    char rec_value[12];
+    char rec_value2[20];               /* REC's second line: the beats in a bar */
+    int32_t rec_bar;
+    uint8_t rec_dim;
     uint8_t midi_note;                 /* 0: none sounding */
     uint16_t bpm10;                    /* the tempo, in 1/10 BPM */
     /* a hold under way: where it leads (0: none) and a count to it; the header shows it in the centre */
@@ -101,6 +112,7 @@ void ui_palette(uint32_t i);              /* the colours, live */
 const char *ui_palette_name(uint32_t i);
 uint32_t ui_palette_count(void);
 void ui_splash(const char *version);      /* the power-on screen, straight on the panel */
+void ui_splash_n(uint32_t n);          /* the power-on picture with n (0..8) letters of the name */
 void ui_notice(const char *title, const char *line);   /* two centred lines, straight on the panel (the update) */
 void ui_draw(const ui_model_t *m);    /* the whole screen (strips that did not change are not sent) */
 void ui_redraw_all(void);             /* send every strip on the next ui_draw */

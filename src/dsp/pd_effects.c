@@ -265,15 +265,41 @@ const PendelDSP PD_FX_FLANGER = {
     flg_init, flg_process, flg_reset, flg_set,
 };
 
+/* ------------------------------------------------------------------ sync --- */
+
+uint32_t pd_fx_spb = 20000;
+
+/* the SYNC choice (0 OFF, 1 1 BAR, 2 2 BEATS, 3 1 BEAT, 4 1/2 BEAT) as a phase step a sample, or 0 for free-running */
+static uint32_t sync_inc(unsigned idx)
+{
+    static const uint8_t Q[5] = { 0, 16, 8, 4, 2 };     /* quarter beats a sweep */
+    uint32_t per = (pd_fx_spb * Q[idx > 4u ? 0u : idx]) >> 2;
+    return per ? 0xFFFFFFFFu / per : 0u;
+}
+
+/* a soft clip (1.5 x - 0.5 x^3) of a Q15 value: the grit */
+static int32_t soft16(int32_t v)
+{
+    int32_t x2;
+    v = pd_clamp(v, -32767, 32767);
+    x2 = (v * v) >> 15;
+    return (3 * v - ((x2 * v) >> 15)) >> 1;
+}
+
+/* GRIT 0 .. 32767 as a drive (1x .. 6x, Q12), 0 for none */
+static int32_t grit_drive(int32_t v) { return v > 0 ? 4096 + ((v * 20480) >> 15) : 0; }
+
 /* --------------------------------------------------------------- phaser --- */
 
-static const char *const PHS_NAMES[PD_PHS_PARAMS] = { "Rate", "Depth" };
+static const char *const PHS_NAMES[PD_PHS_PARAMS] = { "Rate", "Depth", "Sync", "Grit" };
 
 /* the stages' centres on the cutoff scale (20 Hz * 2^(10 v / 32767)): 260, 480, 880, 1600 Hz */
 static const int32_t PHS_CENTRE[4] = { 12126, 15025, 17890, 20717 };
 
 typedef struct {
     uint32_t ph, inc;
+    uint32_t sync;
+    int32_t gdrv, gfb, gmk;
     int32_t span;               /* the sweep, +- octaves on the cutoff scale (3277 an octave): 0.2 .. 1.55 */
     int32_t z[4], fb;
 } phaser_t;
@@ -283,6 +309,13 @@ static void phs_set(void *st, unsigned id, int32_t v)
     phaser_t *p = st;
     if (id == PD_PHS_RATE)
         p->inc = rate_inc(v);
+    else if (id == PD_PHS_GRIT) {
+        v = pd_clamp(v, 0, PD_PARAM_MAX);
+        p->gdrv = grit_drive(v);
+        p->gmk = 32767 - ((v * 23000) >> 15);               /* grit is loud: make-up down */
+        p->gfb = 11141 + ((v * 14000) >> 15);              /* 0.34 .. 0.77 of the last output back in */
+    } else if (id == PD_PHS_SYNC)
+        p->sync = (uint32_t)(pd_clamp(v, 0, PD_PARAM_MAX) * 5) >> 15;
     else if (id == PD_PHS_DEPTH)
         p->span = 655 + ((pd_clamp(v, 0, PD_PARAM_MAX) * 4424) >> 15);
 }
@@ -299,31 +332,42 @@ static void phs_init(void *st, void *mem, uint32_t sr)
     (void)sr;
     phs_set(st, PD_PHS_RATE, 9000);
     phs_set(st, PD_PHS_DEPTH, 20000);
+    phs_set(st, PD_PHS_GRIT, 0);
 }
 
 static void phs_process(void *st, const pd_sample *in, pd_sample *out, unsigned frames)
 {
     phaser_t *p = st;
+    int32_t gd = p->gdrv, gfb = p->gfb;
     int32_t a[4], z0 = p->z[0], z1 = p->z[1], z2 = p->z[2], z3 = p->z[3], fb = p->fb;
     int32_t off = (pd_sine(p->ph) * p->span) >> 15;         /* the coefficients once a block (<= 0.7 ms) */
     for (unsigned s = 0; s < 4u; s++)
         a[s] = pd_lut16(PD_AP_A, pd_clamp(PHS_CENTRE[s] + off, 0, PD_PARAM_MAX));
     for (unsigned i = 0; i < frames; i++) {
         int32_t x = lim(in[i]), y;
+        if (gd)
+            x = soft16((x * gd) >> 12);                     /* driven in front */
         /* first-order all-pass: y = -a x + z, z = x + a y; |a| < 1, |x| <= 2 */
-        y = lim(x + ((fb * 11141) >> 15));                  /* 0.34 of the last output back in */
+        y = lim(x + ((fb * gfb) >> 15));                    /* 0.34 of the last output back in (more with grit) */
+        if (gd)
+            y = soft16(y);
 #define AP(z, k) { int32_t o = lim(z - ((a[k] * y) >> 15)); z = lim(y + ((a[k] * o) >> 15)); y = o; }
         AP(z0, 0) AP(z1, 1) AP(z2, 2) AP(z3, 3)
 #undef AP
         fb = y;
         out[i] = (((x + y) >> 1) * 13107) >> 14;            /* 0.4: the notches' peaks about level with the dry */
+        if (gd)
+            out[i] = (pd_sample)((out[i] * p->gmk) >> 15);
     }
     p->z[0] = z0;
     p->z[1] = z1;
     p->z[2] = z2;
     p->z[3] = z3;
     p->fb = fb;
-    p->ph += p->inc * frames;
+    {
+        uint32_t inc = p->sync ? sync_inc(p->sync) : 0u;
+        p->ph += (inc ? inc : p->inc) * frames;
+    }
 }
 
 const PendelDSP PD_FX_PHASER = {
@@ -628,6 +672,213 @@ const PendelDSP PD_FX_ROOM = {
     room_init, room_process, room_reset, room_set,
 };
 
+/* --------------------------------------------------------------- octave --- */
+
+static const char *const OCT_NAMES[PD_OCT_PARAMS] = { "Sub", "Tone" };
+
+/* an octave down the old way: a flip-flop that changes state on every rising crossing of the low-passed note (so it
+ * runs at half the pitch), a square, shaped by the note's level and rounded by a low-pass; added to the dry */
+typedef struct {
+    int32_t lp, env, tone, sub, sq, lo;     /* Q15 states; the sub's level; the sub's own low-pass */
+    int32_t neg, flip, level, fc;
+} oct_t;
+
+static void oct_set(void *st, unsigned id, int32_t v)
+{
+    oct_t *o = st;
+    v = pd_clamp(v, 0, PD_PARAM_MAX);
+    if (id == PD_OCT_SUB)
+        o->level = (v * 40000) >> 15;                       /* 0 .. 1.2 */
+    else if (id == PD_OCT_TONE)
+        o->fc = 700 + ((v * v >> 15) * 5600 >> 15);         /* the sub's low-pass: ~ 40 Hz .. 400 Hz */
+}
+
+static void oct_reset(void *st)
+{
+    oct_t *o = st;
+    o->lp = o->env = o->sq = o->lo = 0;
+    o->neg = 1;
+    o->flip = 1;
+}
+
+static void oct_init(void *st, void *mem, uint32_t sr)
+{
+    (void)mem;
+    (void)sr;
+    oct_set(st, PD_OCT_SUB, 20000);
+    oct_set(st, PD_OCT_TONE, 12000);
+    oct_reset(st);
+}
+
+static void oct_process(void *st, const pd_sample *in, pd_sample *out, unsigned frames)
+{
+    oct_t *o = st;
+    int32_t lp = o->lp, env = o->env, neg = o->neg, flip = o->flip, lo = o->lo, fc = o->fc, lvl = o->level;
+    for (unsigned i = 0; i < frames; i++) {
+        int32_t x = lim(in[i]), a;
+        lp += ((x - lp) * 6000) >> 15;                      /* ~ 1.2 kHz: the note without the grit */
+        a = lp < 0 ? -lp : lp;
+        env += a > env ? (a - env) >> 5 : (a - env) >> 11;
+        if (neg && lp > (env >> 3) + 200) {                 /* a rising crossing, with a little hysteresis */
+            neg = 0;
+            flip = -flip;
+        } else if (!neg && lp < -((env >> 3) + 200)) {
+            neg = 1;
+        }
+        lo += (((flip * (env > 1500 ? 20000 : 0)) - lo) * fc) >> 15;   /* the square, rounded */
+        out[i] = x + (((lo >> 1) * ((lvl * 7) >> 3)) >> 14);
+    }
+    o->lp = lp;
+    o->env = env;
+    o->neg = neg;
+    o->flip = flip;
+    o->lo = lo;
+}
+
+const PendelDSP PD_FX_OCTAVE = {
+    "Octave", sizeof(oct_t), NULL, PD_OCT_PARAMS, OCT_NAMES,
+    oct_init, oct_process, oct_reset, oct_set,
+};
+
+/* ----------------------------------------------------------------- comp --- */
+
+static const char *const COMP_NAMES[PD_COMP_PARAMS] = { "Squash", "Level" };
+
+typedef struct {
+    int32_t env, thr, amt, make;
+} comp_t;
+
+static void comp_set(void *st, unsigned id, int32_t v)
+{
+    comp_t *c = st;
+    v = pd_clamp(v, 0, PD_PARAM_MAX);
+    if (id == PD_COMP_SQUASH) {
+        c->amt = v;
+        c->thr = 12000 - ((v * 9000) >> 15);                /* more squash: a lower threshold, and a harder ratio */
+    } else if (id == PD_COMP_LEVEL) {
+        c->make = v;                                        /* 16384 is unity, up to 2x */
+    }
+}
+
+static void comp_reset(void *st) { ((comp_t *)st)->env = 0; }
+
+static void comp_init(void *st, void *mem, uint32_t sr)
+{
+    (void)mem;
+    (void)sr;
+    comp_set(st, PD_COMP_SQUASH, 18000);
+    comp_set(st, PD_COMP_LEVEL, 22000);
+    comp_reset(st);
+}
+
+static void comp_process(void *st, const pd_sample *in, pd_sample *out, unsigned frames)
+{
+    comp_t *c = st;
+    int32_t env = c->env, thr = c->thr, amt = c->amt, mk = c->make;
+    for (unsigned i = 0; i < frames; i++) {
+        int32_t x = lim(in[i]), a = x < 0 ? -x : x, g = 32767, y;
+        env += a > env ? (a - env) >> 6 : (a - env) >> 13;  /* ~ 1.5 ms up, ~ 190 ms down */
+        if (env > thr) {
+            int32_t gl = (int32_t)(((uint32_t)thr << 15) / (uint32_t)env);   /* the gain that holds the threshold */
+            g = 32767 - (((32767 - gl) * (16384 + (amt >> 1))) >> 15);
+        }
+        y = ((x >> 2) * g) >> 13;                           /* x < 2^16: (x >> 2) * g < 2^29 */
+        out[i] = (pd_clamp(y, -0x7FFF, 0x7FFF) * mk) >> 14;
+    }
+    c->env = env;
+}
+
+const PendelDSP PD_FX_COMP = {
+    "Comp", sizeof(comp_t), NULL, PD_COMP_PARAMS, COMP_NAMES,
+    comp_init, comp_process, comp_reset, comp_set,
+};
+
+/* -------------------------------------------------------------- stutter --- */
+
+static const char *const STUT_NAMES[PD_STUT_PARAMS] = { "Chance", "Rate", "Size", "Level" };
+
+#define STUT_LEN 512u           /* 11.6 ms: the longest grain (1 KiB: the memory left is small) */
+
+typedef struct {
+    int16_t *buf;
+    uint32_t rng, w, rd, start, glen, cnt, hold;
+    uint32_t chance;            /* of 2^16 */
+    uint32_t tick;              /* samples between decisions: 62 ms .. 500 ms */
+    int32_t level;              /* the repeats' level, Q14: 16384 is as played, up to 2x */
+} stut_t;
+
+static size_t stut_mem(uint32_t sr) { (void)sr; return STUT_LEN * sizeof(int16_t); }
+
+static void stut_set(void *st, unsigned id, int32_t v)
+{
+    stut_t *s = st;
+    v = pd_clamp(v, 0, PD_PARAM_MAX);
+    if (id == PD_STUT_CHANCE)
+        s->chance = (uint32_t)v * 2u;
+    else if (id == PD_STUT_RATE)
+        s->tick = 22050u - ((uint32_t)v * 19294u >> 15);
+    else if (id == PD_STUT_SIZE)                            /* 48 .. 512 samples: a buzz from 920 Hz down to 86 Hz */
+        s->glen = 48u + ((uint32_t)v * 464u >> 15);
+    else if (id == PD_STUT_LEVEL)
+        s->level = v;
+}
+
+static void stut_reset(void *st)
+{
+    stut_t *s = st;
+    for (uint32_t i = 0; i < STUT_LEN; i++)
+        s->buf[i] = 0;
+    s->hold = 0;
+    s->cnt = 0;
+}
+
+static void stut_init(void *st, void *mem, uint32_t sr)
+{
+    stut_t *s = st;
+    (void)sr;
+    s->buf = mem;
+    s->rng = 0x2545F491u;
+    stut_set(s, PD_STUT_CHANCE, 14000);
+    stut_set(s, PD_STUT_RATE, 28000);
+    stut_set(s, PD_STUT_SIZE, 12000);
+    stut_set(s, PD_STUT_LEVEL, 16384);
+    stut_reset(s);
+}
+
+static void stut_process(void *st, const pd_sample *in, pd_sample *out, unsigned frames)
+{
+    stut_t *s = st;
+    uint32_t m = STUT_LEN - 1u;
+    for (unsigned i = 0; i < frames; i++) {
+        int32_t x = lim(in[i]);
+        if (++s->cnt >= s->tick) {                        /* decide: a grain of what just played, held for 1 or 2 ticks */
+            uint32_t r = rng_next(&s->rng);
+            s->cnt = 0;
+            if (s->hold) {
+                s->hold--;
+            } else if ((r & 0xFFFFu) < s->chance) {
+                s->hold = 1u + ((r >> 16) & 1u);
+                s->start = (s->w - s->glen) & m;
+                s->rd = 0;
+            }
+        }
+        if (s->hold) {
+            out[i] = (s->buf[(s->start + s->rd) & m] * s->level) >> 14;
+            if (++s->rd >= s->glen)
+                s->rd = 0;
+        } else {
+            s->buf[s->w] = (int16_t)pd_sat16(soft(x));
+            s->w = (s->w + 1u) & m;
+            out[i] = x;
+        }
+    }
+}
+
+const PendelDSP PD_FX_STUTTER = {
+    "Stutter", sizeof(stut_t), stut_mem, PD_STUT_PARAMS, STUT_NAMES,
+    stut_init, stut_process, stut_reset, stut_set,
+};
+
 /* ------------------------------------------------------------------ amp --- */
 
 static const char *const AMP_NAMES[PD_AMP_PARAMS] = { "Model", "Gain", "Bass", "Mid", "Treble", "Level", "Cab" };
@@ -642,6 +893,7 @@ static const struct {
     { 256, 2560, 0, 187, 20680, 14162, 256, 820 },             /* CLEAN: 1 .. 10x, one stage, 40 Hz, 7 kHz, 400 Hz */
     { 512, 10240, 1536, 327, 17790, 16454, 384, 128 },         /* CRUNCH: 2 .. 40x then 6x, 70 Hz, 5.5 kHz, 650 Hz */
     { 1024, 20480, 3072, 560, 17790, 17134, 512, 100 },        /* LEAD: 4 .. 80x then 12x, 120 Hz, 5.5 kHz, 750 Hz */
+    { 768, 7168, 0, 140, 20680, 13400, 384, 264 },             /* BASS: 3 .. 28x, one stage, 30 Hz, 7 kHz, ~ 330 Hz (Ampeg-ish) */
 };
 
 typedef struct {
@@ -683,6 +935,15 @@ static void amp_set(void *st, unsigned id, int32_t v)
         a->model = (uint8_t)((v * PD_AMP_MODELS) >> 15);
         a->hp_c = AMP_MODEL[a->model].hp;
         a->tf = pd_lut16(PD_SVF_F, AMP_MODEL[a->model].tone);
+        if (a->model == PD_AMP_BASSAMP) {                      /* an 8x10 bass cabinet: 40 Hz .. 5 kHz */
+            pd_svf_set(&a->cab_hp, 3277, 22420);
+            pd_svf_set(&a->cab_lp1, 26214, 10103);
+            pd_svf_set(&a->cab_lp2, 26214, 10103);
+        } else {                                            /* a guitar cabinet */
+            pd_svf_set(&a->cab_hp, 6553, 22420);
+            pd_svf_set(&a->cab_lp1, 25602, 10103);
+            pd_svf_set(&a->cab_lp2, 25602, 10103);
+        }
         amp_stage_gain(a);
         break;
     case PD_AMP_GAIN:
@@ -783,4 +1044,110 @@ static void amp_process(void *st, const pd_sample *in, pd_sample *out, unsigned 
 const PendelDSP PD_FX_AMP = {
     "Amp", sizeof(amp_t), NULL, PD_AMP_PARAMS, AMP_NAMES,
     amp_init, amp_process, amp_reset, amp_set,
+};
+
+
+/* --------------------------------------------------------------- chorus --- */
+
+static const char *const CHO_NAMES[PD_CHO_PARAMS] = { "Mode", "Rate", "Depth", "Sync", "Grit" };
+
+#define CHO_LEN 1024u           /* 23 ms (2 KiB): the whole of the memory that is left */
+#define CHO_MASK (CHO_LEN - 1u)
+
+typedef struct {
+    int16_t *buf;
+    uint32_t w, ph, inc, hzinc;
+    int32_t amp_q8, ens;
+    uint32_t sync;
+    int32_t gdrv, mask, gmk;
+} cho_t;
+
+static void cho_set(void *st, unsigned id, int32_t v)
+{
+    cho_t *c = st;
+    v = pd_clamp(v, 0, PD_PARAM_MAX);
+    if (id == PD_CHO_MODE)
+        c->ens = v >= 16384;                                /* the app sets the middle of the choice's range */
+    else if (id == PD_CHO_RATE)
+        c->inc = (c->hzinc * (uint32_t)(15 + ((v * 285) >> 15))) / 100u;      /* 0.15 .. 3 Hz */
+    else if (id == PD_CHO_GRIT) {
+        v = pd_clamp(v, 0, PD_PARAM_MAX);
+        c->gdrv = grit_drive(v);
+        c->gmk = 32767 - ((v * 20000) >> 15);
+        c->mask = ~((1 << (v >> 12)) - 1);                  /* the low bits of what is written go: 16 down to 9 */
+    } else if (id == PD_CHO_SYNC)
+        c->sync = (uint32_t)v * 5u >> 15;
+    else if (id == PD_CHO_DEPTH)
+        c->amp_q8 = (((int32_t)(265 << 4)) * v) >> 11;                        /* up to 265 samples (6 ms) either side */
+}
+
+static void cho_reset(void *st)
+{
+    cho_t *c = st;
+    if (c->buf)
+        for (unsigned i = 0; i < CHO_LEN; i++)
+            c->buf[i] = 0;
+    c->w = 0;
+    c->ph = 0;
+}
+
+static size_t cho_mem(uint32_t sr) { (void)sr; return CHO_LEN * sizeof(int16_t); }
+
+static void cho_init(void *st, void *mem, uint32_t sr)
+{
+    cho_t *c = st;
+    c->buf = mem;
+    c->hzinc = 0xFFFFFFFFu / sr;                            /* phase steps a second at 1 Hz */
+    cho_set(st, PD_CHO_MODE, 8192);
+    cho_set(st, PD_CHO_RATE, 9000);
+    cho_set(st, PD_CHO_DEPTH, 14000);
+    cho_set(st, PD_CHO_GRIT, 0);
+    cho_reset(st);
+}
+
+static int32_t cho_grit(const cho_t *c, int32_t t)
+{
+    return c->gdrv ? soft16((pd_clamp(t, -65535, 65535) * c->gdrv) >> 12) : t;
+}
+
+static int32_t cho_tap(const cho_t *c, uint32_t w, uint32_t ph, int32_t centre_q8)
+{
+    int32_t s = pd_sine(ph);
+    int32_t d = centre_q8 + (((s * (c->amp_q8 >> 2)) >> 13));
+    uint32_t pos = (w << 8) - (uint32_t)d;
+    uint32_t i = (pos >> 8) & CHO_MASK, f = pos & 255u;
+    int32_t a = c->buf[i], b = c->buf[(i + 1u) & CHO_MASK];
+    return a + (((b - a) * (int32_t)f) >> 8);
+}
+
+static void cho_process(void *st, const pd_sample *in, pd_sample *out, unsigned frames)
+{
+    cho_t *c = st;
+    uint32_t w = c->w, ph = c->ph, inc = c->sync ? sync_inc(c->sync) : 0u;
+    if (!inc)
+        inc = c->inc;
+    for (unsigned i = 0; i < frames; i++) {
+        int32_t x = lim(in[i]), y;
+        c->buf[w] = (int16_t)(pd_clamp(x, -32768, 32767) & c->mask);
+        w = (w + 1u) & CHO_MASK;
+        if (c->ens) {                                       /* three voices, a third of a turn apart, 14 ms round */
+            int32_t t = cho_tap(c, w, ph, 617 << 8) + cho_tap(c, w, ph + 0x55555555u, 617 << 8) +
+                        cho_tap(c, w, ph + 0xAAAAAAAAu, 617 << 8);
+            y = ((x * 20000) >> 15) + ((cho_grit(c, t) * 13000) >> 15);
+        } else {                                            /* one voice, 12 ms round */
+            int32_t t = cho_tap(c, w, ph, 529 << 8);
+            y = ((x * 22000) >> 15) + ((cho_grit(c, t) * 22000) >> 15);
+        }
+        out[i] = pd_clamp(y, -0x7FFF, 0x7FFF);
+        if (c->gdrv)
+            out[i] = (pd_sample)((out[i] * c->gmk) >> 15);
+        ph += inc;
+    }
+    c->w = w;
+    c->ph = ph;
+}
+
+const PendelDSP PD_FX_CHORUS = {
+    "Chorus", sizeof(cho_t), cho_mem, PD_CHO_PARAMS, CHO_NAMES,
+    cho_init, cho_process, cho_reset, cho_set,
 };

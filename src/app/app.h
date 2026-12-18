@@ -41,6 +41,11 @@ void app_knob(int32_t detents, uint32_t now_ms);   /* the PARAM knob turned: det
                                                     * would, faster turns taking bigger steps (Felucca's KNOB ACCEL) */
 void app_power(int32_t level, int usb);            /* the battery for the header: level 0..3 (-1 unknown), USB power */         /* the volume buttons: the master level one step up (+1) or down (-1) */
 void app_frame(uint32_t now_ms);
+/* saved settings: LOOP + STOP together ask for a save; the BSP packs the settings into 256 bytes, writes them to a
+ * flash sector, and on the next start hands them back */
+int app_preset_req(unsigned *slot);                /* 0 none, 1 save, 2 delete, 3 load that slot (0..4) */
+void app_preset_done(int kind, unsigned slot, int rc);   /* 0: done; a notice on the screen */
+void app_preset_mask(uint32_t m);                  /* which slots hold a preset (bit per slot) */
 const ui_model_t *app_model(void);
 
 #endif

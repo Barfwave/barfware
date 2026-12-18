@@ -5,7 +5,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pendel</title>
+<title>BARFWARE</title>
 <style>
   /* the simulator's look (sim/index.html) */
   :root { --bg: #1b1c1e; --surf: #2b2d31; --raise: #3a3d42; --theme: #e8b341; --ink: #222; --text: #e9e6df; --mid: #9a978f;
@@ -46,7 +46,7 @@
 </head>
 <body>
 <main>
-  <header><h1>Pendel</h1><button class="lang" id="lang"></button></header>
+  <header><h1>BARFWARE</h1><button class="lang" id="lang"></button></header>
   <section class="card">
   <p data-t="intro"></p>
   <p data-t="warn"></p>
@@ -64,14 +64,14 @@
   <progress id="bar" max="100" value="0"></progress>
   <p id="status" aria-live="polite"></p>
   <pre id="log"></pre>
-  <footer><p class="small">Pendel by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>.
+  <footer><p class="small">BARFWARE is a fork of BARFWARE is a fork of Pendel by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>.
     Hardware layer: <a href="https://github.com/hugelton/pendel-bsp" target="_blank" rel="noopener">pendel-bsp</a> (MPL-2.0), a branch of
     <a href="https://github.com/hugelton/felucca-bsp" target="_blank" rel="noopener">felucca-bsp</a>; the update follows
     <a href="https://github.com/hugelton/Felucca" target="_blank" rel="noopener">Felucca</a>'s.<br>
     The package also holds three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0).
     <a href="../firmware/LICENSING.md">Licences</a>: <a href="../firmware/LICENSE">GPL-3.0</a>, <a href="../firmware/LICENSES/Apache-2.0.txt">Apache-2.0</a>, <a href="../firmware/LICENSES/">all</a>.<br>
-    M-VAVE and Pocket AMP are trademarks of their respective owners. Pendel is not affiliated with or endorsed by them.<br>
-    <span data-t="license"></span> <a href="https://github.com/hugelton/Pendel" target="_blank" rel="noopener">github.com/hugelton/Pendel</a></p></footer>
+    M-VAVE and Pocket AMP are trademarks of their respective owners. BARFWARE is not affiliated with or endorsed by them.<br>
+    <span data-t="license"></span> <a href="https://github.com/barfwave/barfware" target="_blank" rel="noopener">github.com/barfwave/barfware</a> (a fork of <a href="https://github.com/hugelton/Pendel" target="_blank" rel="noopener">hugelton/Pendel</a>)</p></footer>
 </main>
 <script type="module">
 /*LIB*/
@@ -83,7 +83,7 @@ const TEXT = {
     install: "インストール", other: "English",
     direct: "USB ケーブルはパソコンに直接つないでください。ハブは避けてください。",
     beta: "不具合は GitHub で知らせてください。このカスタムファームウェアを使ったことで Pocket AMP が壊れたり不具合が起きたりしても、作者は一切の責任を負いません。自己責任でお使いください。",
-    back: "M-VAVE から公式の Pocket AMP ファームウェアを取得し、未変更の Pocket AMP.fwsc を選んでください。ファイルはこのブラウザ内で確かめ、サーバーへは送りません。Pendel は設定を本体に保存しないので、戻す前に保存するものはありません。",
+    back: "M-VAVE から公式の Pocket AMP ファームウェアを取得し、未変更の Pocket AMP.fwsc を選んでください。ファイルはこのブラウザ内で確かめ、サーバーへは送りません。BARFWARE は設定とプリセットを本体に保存します。公式ファームウェアに戻すと消える場合があります。",
     officialTitle: "公式ファームウェアに戻す", officialFile: "公式の Pocket AMP.fwsc", officialGo: "公式ファームウェアに戻す",
     officialValid: "公式ファームウェアを確認しました",
     officialConfirm: "公式ファームウェアに戻します。続けますか？",
@@ -110,7 +110,7 @@ const TEXT = {
     install: "Install", other: "日本語",
     direct: "Connect the USB cable directly to the computer; avoid hubs.",
     beta: "Please report problems on GitHub. The author accepts no responsibility if your Pocket AMP is damaged or misbehaves because of this custom firmware. Use it at your own risk.",
-    back: "Get the official Pocket AMP firmware from M-VAVE and select the unmodified Pocket AMP.fwsc. The browser checks it locally; it is not sent to a server. Pendel keeps no settings on the unit, so there is nothing to save first.",
+    back: "Get the official Pocket AMP firmware from M-VAVE and select the unmodified Pocket AMP.fwsc. The browser checks it locally; it is not sent to a server. BARFWARE keeps your settings and presets on the unit, and flashing the official firmware may erase them.",
     officialTitle: "Return to the official firmware", officialFile: "Official Pocket AMP.fwsc", officialGo: "Return to the official firmware",
     officialValid: "Official firmware verified",
     officialConfirm: "Return to the official firmware?",
@@ -163,7 +163,7 @@ window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault
     if (productOf(pkg) !== meta.product || !(await pinned(pkg))) { sayK("badpkg"); return; }
     pkgBytes = pkg;
     image = logicalImage(pkg);
-    say(`Pendel ${meta.version}`);
+    say(`BARFWARE ${meta.version}`);
     lock(false);
   } catch (e) { sayK("loadfail", e.message); }
 })();
