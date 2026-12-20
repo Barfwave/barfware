@@ -422,6 +422,8 @@ static void midi_drain(void)
         mi_r++;
         if (cin >= 0x8u && cin <= 0xEu)
             midi_count++, app_midi((uint8_t)(pkt >> 8), (uint8_t)(pkt >> 16) & 0x7Fu, (uint8_t)(pkt >> 24) & 0x7Fu);
+        else if (cin == 0xFu && (uint8_t)(pkt >> 8) >= 0xF8u)       /* a real-time byte: the clock */
+            app_clock((uint8_t)(pkt >> 8), ms);
     }
     if (midi_in_overflow)
         midi_in_overflow = 0;

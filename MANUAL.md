@@ -175,10 +175,27 @@ The **REC box** on the home screen shows how a take will go: for example **8 BAR
 | **STRENGTH** | How hard quantize pulls notes onto the grid (0 to 100 %). |
 | **SNAP** | Push the knob to apply quantize to the loop. |
 | **AUTO TEMPO** | **OFF** (the default): the tempo stays what you set, even if a take comes out a little long or short. **ON**: a take that doesn't fit your tempo sets its own, and the tempo changes to match it. Push the knob to flip it. |
+| **CLOCK** | **OFF** (the default): the loop station ignores any MIDI clock. **FOLLOW**: it follows an outside MIDI clock. It shows WAIT until a clock arrives, then the tempo it hears. See "MIDI clock" below. |
 
 ### Tempo lock
 
 With AUTO TEMPO off (the default), your tempo never changes when you record; a take is fitted to the nearest whole number of beats. With it on, a take that doesn't fit your tempo changes the tempo to match it. A take that is a whole number of beats at your tempo keeps that tempo either way. If you set 150 BPM and record 4 bars, the loop is 150 BPM. It does not get folded to 75.
+
+### MIDI clock
+
+BARFWARE can follow the tempo and the play / stop buttons of a drum machine or synth, so your loop stays in time with it. The unit is a USB device: it can follow a clock, but it can't send one.
+
+**Connect it.** The unit's USB port must be plugged into something that sends MIDI to it (a computer, a phone with a MIDI routing app, or a USB MIDI host box). Two USB devices can't talk to each other directly. It has been tested with an iPhone, a powered USB hub and the Midiflow app, routing the clock from an M-VAVE FM-1 into the unit.
+
+**Use it.**
+
+1. Turn on MIDI clock output on your drum machine or synth.
+2. On the RECORD page, set **CLOCK** to FOLLOW. It shows WAIT.
+3. Start your drum machine. The row shows the tempo it hears (for example 120 BPM) and the tempo follows it, in whole BPM.
+4. Record your loop while it runs. The loop is made at that tempo.
+5. Now **play** on the drum machine plays your loop from its first beat, and **stop** stops it. If the loop drifts more than about 10 ms from the beat, it is pulled back on the next time round.
+
+**Good to know.** The tempo follows the clock only while the tape is empty. A loop that is recorded keeps its own tempo. If the unit shows double or half the tempo you expect, change the tempo factor on the route in your routing app. CLOCK is off every time you turn the unit on, and it is not saved in presets.
 
 ### Quantize (tidying up your timing)
 
@@ -320,7 +337,7 @@ It opens on number 3 (Pulse rings). The BARFWARE logo sits faintly behind every 
 
 - It has been tested on one Pocket AMP, by one person. Please report what you find.
 - The loop is 15 seconds. That is a deliberate choice.
-- It doesn't follow MIDI clock from a synth yet. You set the tempo by hand.
+- MIDI clock follow needs a USB host (a computer, a phone with a routing app, or a host box). It only follows: it can't send a clock. It has been tested with one drum machine, one phone and one routing app.
 - Presets keep settings, not loop audio.
 - A firmware update erases presets.
 

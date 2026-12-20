@@ -298,6 +298,17 @@ void pd_looper_stop(void *st)
     }
 }
 
+void pd_looper_restart(void *st)
+{
+    looper_t *l = st;
+    if (!l->len || l->state == PD_LOOP_EMPTY || l->state == PD_LOOP_RECORD)
+        return;
+    l->pos = l->peak = 0;
+    l->target = PD_UNIT;
+    if (l->state == PD_LOOP_STOP)
+        l->state = PD_LOOP_PLAY;
+}
+
 void pd_looper_clear(void *st) { loop_reset(st); }
 int pd_looper_state(const void *st) { return ((const looper_t *)st)->state; }
 uint32_t pd_looper_length(const void *st)

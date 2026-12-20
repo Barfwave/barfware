@@ -405,7 +405,10 @@ static unit_t *src_unit(void) { return eng.source == PD_SRC_INPUT ? &input_u : &
 enum { MR_IN_GAIN, MR_IN_GATE, MR_IN_LOWCUT, MR_COLOR, MR_MASTER, MR_TAPE, MR_TEMPO, MR_METRO, MR_TUNER, MR_PRESETS, MR_VERSION, MR_CPU,
        MENU_ROWS };
 /* METRONOME: the click, the tempo, the beats in a bar, the accent on the first, the click's level */
-enum { MT_TAKE, MT_TEMPO, MT_BEATS, MT_CLICK, MT_ACCENT, MT_LEVEL, MT_GRID, MT_STRENGTH, MT_SNAP, MT_AUTO, METRO_ROWS };
+enum { MT_TAKE, MT_TEMPO, MT_BEATS, MT_CLICK, MT_ACCENT, MT_LEVEL, MT_GRID, MT_STRENGTH, MT_SNAP, MT_AUTO, MT_CLOCK, METRO_ROWS };
+static uint8_t clk_follow;                       /* RECORD > CLOCK: follow an outside MIDI clock (off at the start) */
+static uint32_t clk_n, clk_t0, clk_last, clk_est10;
+static uint32_t clk_tk;   /* ticks since MIDI Start (0: not started) */   /* ticks in the window, its first tick, the last tick (ms), the tempo heard (1/10 BPM) */
 static uint8_t auto_tempo;                       /* RECORD > AUTO TEMPO: a take may set the tempo (off at the start) */
 static uint8_t q_grid = 1, q_str = 100, q_state;   /* quantize: GRID 1/4 1/8 1/16, STRENGTH %, SNAP: 0 push, 1 done, 2 no loop */
 static void quant_go(void)
@@ -528,6 +531,8 @@ static void adjust(int dir, int big)
             metro.level = pd_clamp(metro.level + dir * step, 0, 32767);
         else if (r == MT_AUTO)
             auto_tempo = dir > 0;
+        else if (r == MT_CLOCK)
+            clk_follow = dir > 0;
         else if (r == MT_TAKE)
             take_i = (uint8_t)pd_clamp((int)take_i + dir, 0, 4);
         else if (r == MT_GRID) {
@@ -685,6 +690,8 @@ static void select_tap(void)
             quant_go();
         else if (r == MT_AUTO)
             auto_tempo = !auto_tempo;
+        else if (r == MT_CLOCK)
+            clk_follow = !clk_follow;
         break;
     case P_TUNER:                                        /* the push closes it, back where it was opened */
         if (tuner_back == P_MENU)
@@ -1019,6 +1026,64 @@ void app_knob(int32_t detents, uint32_t now)
 void app_power(int32_t level, int usb) { mdl.batt = (uint8_t)(usb ? 4 : level < 0 ? 0xFF : level > 3 ? 3 : level); }
 
 /* --------------------------------------------------------------- MIDI --- */
+
+/* ----------------------------------------------------------- MIDI clock --- */
+
+/* RECORD > CLOCK. FOLLOW: an outside MIDI clock (24 ticks a beat, from USB) sets the tempo. The tempo is measured over 48
+ * ticks (two beats), smoothed, and followed in whole BPM (it moves when it is more than 0.8 BPM away). A loop on the tape
+ * holds its own tempo, so the clock is only followed while the tape is empty. MIDI Start restarts the click's bar. */
+void app_clock(uint8_t st, uint32_t now)
+{
+    if (st == 0xF8u) {
+        if (!clk_t0 || now - clk_last > 500u) {                  /* the first tick, or the clock came back after a gap */
+            clk_n = 0;
+            clk_t0 = now ? now : 1u;
+            clk_est10 = 0;
+        } else if (++clk_n >= 48u) {
+            uint32_t t = now - clk_t0, e = t ? clk_n * 25000u / t : 0;
+            if (e >= 300u && e <= 3000u) {
+                int32_t d = (int32_t)e - (int32_t)clk_est10;        /* a jump of more than 1/16 is a new tempo: take it at once; else smooth */
+                clk_est10 = !clk_est10 || d > (int32_t)clk_est10 / 16 || -d > (int32_t)clk_est10 / 16 ? e : (uint32_t)((int32_t)clk_est10 + d / 4);
+            }
+            clk_n = 0;
+            clk_t0 = now;
+            if (clk_follow && !ui.loop_len && clk_est10) {
+                int32_t d = (int32_t)clk_est10 - (int32_t)ui.bpm10;
+                if (d > 8 || d < -8) {
+                    uint32_t b = (clk_est10 + 5u) / 10u * 10u;
+                    ui.bpm10 = b < TEMPO_MIN ? TEMPO_MIN : b > TEMPO_MAX ? TEMPO_MAX : b;
+                }
+            }
+        }
+        clk_last = now;
+        if (clk_follow && clk_tk && ui.loop_len && ui.loop_beats) {   /* playing with the clock: back on the beat each time round */
+            int ls = pd_looper_state(eng.looper.state);
+            if ((ls == PD_LOOP_PLAY || ls == PD_LOOP_OVERDUB) && ++clk_tk > ui.loop_beats * 24u) {
+                uint32_t l, pos, cap;
+                pd_looper_peek(eng.looper.state, &l, &pos, &cap);
+                clk_tk = 1;
+                if (pos > 441u && pos + 441u < l)          /* more than 10 ms off the top: pull it back */
+                    pd_looper_restart(eng.looper.state);
+            }
+        }
+    } else if (st == 0xFAu || st == 0xFBu) {              /* Start / Continue: the loop plays from the top, with the clock */
+        if (clk_follow) {
+            if (ui.loop_len) {
+                pd_looper_restart(eng.looper.state);
+                clk_tk = 1;
+            } else if (metro.on) {
+                pd_metro_restart(&metro);
+            }
+        }
+    } else if (st == 0xFCu) {                             /* Stop: the loop stops */
+        clk_tk = 0;
+        if (clk_follow) {
+            int ls = pd_looper_state(eng.looper.state);
+            if (ls == PD_LOOP_PLAY || ls == PD_LOOP_OVERDUB)
+                pd_looper_stop(eng.looper.state);
+        }
+    }
+}
 
 void app_midi(uint8_t st, uint8_t d1, uint8_t d2)
 {
@@ -1430,8 +1495,8 @@ static void fill_page(void)
         break;
     }
     case P_METRO: {                                      /* the bar's beats on top, then the click's rows */
-        static const char *const NAMES[METRO_ROWS] = { "TAKE", "TEMPO", "BEATS", "CLICK", "ACCENT", "LEVEL", "GRID", "STRENGTH", "SNAP", "AUTO TEMPO" };
-        static const uint8_t ICONS[METRO_ROWS] = { IC_LOOP, IC_TIME, IC_BEAT, IC_METRO, IC_LEVEL, IC_SPEAKER, IC_STEPS, IC_DEPTH, IC_REC, IC_TIME };
+        static const char *const NAMES[METRO_ROWS] = { "TAKE", "TEMPO", "BEATS", "CLICK", "ACCENT", "LEVEL", "GRID", "STRENGTH", "SNAP", "AUTO TEMPO", "CLOCK" };
+        static const uint8_t ICONS[METRO_ROWS] = { IC_LOOP, IC_TIME, IC_BEAT, IC_METRO, IC_LEVEL, IC_SPEAKER, IC_STEPS, IC_DEPTH, IC_REC, IC_TIME, IC_TIME };
         mdl.title = "RECORD";
         mdl.title_icon = IC_LOOP + 1u;
         for (r = 0; r < METRO_ROWS; r++)
@@ -1448,6 +1513,12 @@ static void fill_page(void)
         put_s(mdl.rows[MT_SNAP].value, q_state == 1 ? "DONE" : q_state == 2 ? "NO LOOP" : "PUSH");
         put_s(mdl.rows[MT_AUTO].value, OFF_ON[auto_tempo]);
         mdl.rows[MT_AUTO].kind = UI_ROW_SWITCH;
+        if (!clk_follow)
+            put_s(mdl.rows[MT_CLOCK].value, "OFF");
+        else if (!clk_est10 || frame_ms - clk_last > 500u)
+            put_s(mdl.rows[MT_CLOCK].value, "WAIT");
+        else
+            put_s(put_u(mdl.rows[MT_CLOCK].value, (clk_est10 + 5u) / 10u), ui.loop_len ? " HELD" : " BPM");
         if (take_i)
             put_s(put_u(mdl.rows[MT_TAKE].value, TAKE_BARS[take_i]), TAKE_BARS[take_i] == 1u ? " BAR" : " BARS");
         else

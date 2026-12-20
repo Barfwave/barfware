@@ -21,6 +21,7 @@ extern const PendelDSP PD_LOOPER;
 /* the one-button cycle: empty -> record -> play -> overdub -> play ...; stopped -> play */
 void pd_looper_press(void *state);
 void pd_looper_stop(void *state);
+void pd_looper_restart(void *state);   /* a stopped or playing loop plays from the top, now (MIDI Start) */
 void pd_looper_clear(void *state);
 /* snap the hits of a stopped or playing loop to a grid of `cells` equal cells: each hit moves pct % of the way to its
  * nearest line (at most 10 blocks = 58 ms); the audio side does it at the next block start. */

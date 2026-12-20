@@ -36,6 +36,7 @@ void app_init(uint32_t palette);
 void app_audio(const int16_t *in, int16_t *out_lr, unsigned frames);
 void app_keys(uint8_t down, uint32_t now_ms);
 void app_midi(uint8_t status, uint8_t d1, uint8_t d2);
+void app_clock(uint8_t status, uint32_t now_ms);   /* a MIDI real-time byte: F8 clock (24 a beat), FA start, FB continue, FC stop */
 void app_master_step(int dir);
 void app_knob(int32_t detents, uint32_t now_ms);   /* the PARAM knob turned: detents (+ clockwise), as the L / R keys
                                                     * would, faster turns taking bigger steps (Felucca's KNOB ACCEL) */

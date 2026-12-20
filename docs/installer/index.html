@@ -419,7 +419,7 @@ applyLang();
 const sayK = (k, arg = "") => { lastKey = k; lastArg = arg; $("status").textContent = t(k) + arg; };
 const say = (txt) => { lastKey = null; $("status").textContent = txt; };
 const log = (s) => { $("log").textContent += s + "\n"; };
-const meta = {"pkg": "../firmware/pendel-2.0.0-barfware.fwsc", "version": "2.0.0-barfware", "product": "Pocket AMP_920", "size": 688860, "sha256": "66c7f64c3b75b7d2281158d33b9690b773bb056682eb3228c1ba1cbcfbfbab7f"};
+const meta = {"pkg": "../firmware/pendel-2.1.0-barfware.fwsc", "version": "2.1.0-barfware", "product": "Pocket AMP_921", "size": 688860, "sha256": "475a6072bb57ec4dfd47962b4fdb45b35dfbb3ab3a7a1faa33090ca8ec4e6d5c"};
 /* the served package as make_site.py pinned it (size, SHA-256): checked when it loads and again before the write */
 const pinned = async (b) => b.length === meta.size && await sha256hex(b) === meta.sha256;
 
