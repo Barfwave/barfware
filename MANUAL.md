@@ -183,6 +183,8 @@ With AUTO TEMPO off (the default), your tempo never changes when you record; a t
 
 ### MIDI clock
 
+![The CLOCK row: OFF, WAIT, then the tempo it hears](docs/manual/clock.png)
+
 BARFWARE can follow the tempo and the play / stop buttons of a drum machine or synth, so your loop stays in time with it. The unit is a USB device: it can follow a clock, but it can't send one.
 
 **Connect it.** The unit's USB port must be plugged into something that sends MIDI to it (a computer, a phone with a MIDI routing app, or a USB MIDI host box). Two USB devices can't talk to each other directly. It has been tested with an iPhone, a powered USB hub and the Midiflow app, routing the clock from an M-VAVE FM-1 into the unit.
@@ -359,6 +361,7 @@ VOL+ & VOL- tap       save into the chosen slot
 VOL+ & VOL- hold 3 s  presets page
 VOL- hold 1 s on PRESETS  delete the slot
 < and > together     visualizer on/off
+RECORD > CLOCK     FOLLOW: follows MIDI clock; play / stop on your drum machine starts / stops the loop
 ```
 
 Have fun. Make something loud and a bit broken.
